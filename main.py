@@ -1,35 +1,66 @@
 import os
+import ssl
+from contextlib import contextmanager
 from typing import Optional
+from urllib.parse import unquote, urlparse
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import pg8000.dbapi
 from pydantic import BaseModel
-from supabase import create_client, Client
 from dotenv import load_dotenv
 
-# Cargar variables del archivo .env
+# Cargar variables de entorno (.env)
 load_dotenv()
 
 app = FastAPI(title="API Gestor de Voluntariado", version="1.0")
 
-# Configurar CORS para permitir peticiones desde tu frontend (React)
+# Configurar CORS para permitir peticiones desde el frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # En producción puedes poner la URL de tu frontend en Render
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Conexión a la base de datos de Supabase
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise ValueError("Falta DATABASE_URL en el archivo .env")
 
-if not SUPABASE_URL or not SUPABASE_KEY:
-    raise ValueError("Faltan SUPABASE_URL o SUPABASE_KEY en el archivo .env")
+DATABASE_SSL_ROOT_CERT = os.getenv("DATABASE_SSL_ROOT_CERT")
+database_url = urlparse(DATABASE_URL)
+if database_url.scheme not in ("postgres", "postgresql") or not database_url.hostname:
+    raise ValueError("DATABASE_URL debe ser una URL válida de PostgreSQL")
 
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+database_name = unquote(database_url.path.lstrip("/"))
+database_user = unquote(database_url.username or "")
+database_password = unquote(database_url.password or "")
+if not database_name or not database_user:
+    raise ValueError("DATABASE_URL debe incluir el usuario y el nombre de la base de datos")
 
-# Modelos de datos (esquemas para crear y actualizar)
+
+@contextmanager
+def database_connection():
+    connection = pg8000.dbapi.connect(
+        host=database_url.hostname,
+        port=database_url.port or 5432,
+        database=database_name,
+        user=database_user,
+        password=database_password,
+        ssl_context=ssl.create_default_context(cafile=DATABASE_SSL_ROOT_CERT),
+    )
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def rows_as_dicts(cursor):
+    columns = [column[0] for column in cursor.description]
+    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+# Modelos de datos
 class VolunteerCreate(BaseModel):
     name: str
     email: str
@@ -42,7 +73,7 @@ class VolunteerUpdate(BaseModel):
     phone: Optional[str] = None
     status: Optional[str] = None
 
-# Rutas de comprobación
+# Rutas base de tu nuevo código
 @app.get("/")
 def root():
     return {"mensaje": "API de Gestor de Voluntariado funcionando"}
@@ -51,32 +82,58 @@ def root():
 def salud():
     return {"status": "ok"}
 
-# 1. LEER (Read): Obtener todos los voluntarios
+# --- Métodos CRUD de Voluntarios ---
+
+# 1. LEER: Obtener todos los voluntarios
 @app.get("/volunteers")
 def get_volunteers():
-    response = supabase.table("volunteers").select("*").order("id").execute()
-    return response.data
+    with database_connection() as connection:
+        cursor = connection.cursor()
+        cursor.execute("SELECT * FROM volunteers ORDER BY id")
+        return rows_as_dicts(cursor)
 
-# 2. CREAR (Create): Añadir un nuevo voluntario
+# 2. CREAR: Añadir un nuevo voluntario
 @app.post("/volunteers")
 def create_volunteer(volunteer: VolunteerCreate):
-    response = supabase.table("volunteers").insert(volunteer.model_dump()).execute()
-    return response.data
+    with database_connection() as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            "INSERT INTO volunteers (name, email, phone, status) "
+            "VALUES (%s, %s, %s, %s) RETURNING *",
+            (volunteer.name, volunteer.email, volunteer.phone, volunteer.status),
+        )
+        data = rows_as_dicts(cursor)
+        connection.commit()
+        return data
 
-# 3. ACTUALIZAR (Update): Modificar un voluntario por su ID
+# 3. ACTUALIZAR: Modificar un voluntario por su ID
 @app.put("/volunteers/{volunteer_id}")
 def update_volunteer(volunteer_id: int, volunteer: VolunteerUpdate):
-    # Filtramos solo los campos que el usuario envió para actualizar
     datos_actualizar = {k: v for k, v in volunteer.model_dump().items() if v is not None}
     
     if not datos_actualizar:
         raise HTTPException(status_code=400, detail="No se enviaron datos para actualizar")
         
-    response = supabase.table("volunteers").update(datos_actualizar).eq("id", volunteer_id).execute()
-    return response.data
+    campos = ", ".join(f"{campo} = %s" for campo in datos_actualizar)
+    with database_connection() as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            f"UPDATE volunteers SET {campos} WHERE id = %s RETURNING *",
+            (*datos_actualizar.values(), volunteer_id),
+        )
+        data = rows_as_dicts(cursor)
+        connection.commit()
+        return data
 
-# 4. ELIMINAR (Delete): Borrar un voluntario por su ID
+# 4. ELIMINAR: Borrar un voluntario por su ID
 @app.delete("/volunteers/{volunteer_id}")
 def delete_volunteer(volunteer_id: int):
-    response = supabase.table("volunteers").delete().eq("id", volunteer_id).execute()
-    return {"mensaje": f"Voluntario con ID {volunteer_id} eliminado", "data": response.data}
+    with database_connection() as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            "DELETE FROM volunteers WHERE id = %s RETURNING *",
+            (volunteer_id,),
+        )
+        data = rows_as_dicts(cursor)
+        connection.commit()
+        return {"mensaje": f"Voluntario con ID {volunteer_id} eliminado", "data": data}
