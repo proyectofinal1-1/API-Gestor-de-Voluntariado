@@ -64,7 +64,7 @@ def rows_as_dicts(cursor):
 class VolunteerCreate(BaseModel):
     name: str
     email: str
-    phone: str
+    phone: int
     status: str = "pending"
 
 class VolunteerUpdate(BaseModel):
