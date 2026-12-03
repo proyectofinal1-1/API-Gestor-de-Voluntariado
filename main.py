@@ -48,7 +48,7 @@ def database_connection():
         database=database_name,
         user=database_user,
         password=database_password,
-        ssl_context=ssl.create_default_context(cafile=DATABASE_SSL_ROOT_CERT),
+        ssl_context=ssl.create_default_context,
     )
     try:
         yield connection
