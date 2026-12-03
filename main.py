@@ -1,5 +1,4 @@
 import os
-import ssl
 from contextlib import contextmanager
 from typing import Optional
 from urllib.parse import unquote, urlparse
@@ -48,13 +47,13 @@ def database_connection():
         database=database_name,
         user=database_user,
         password=database_password,
-        ssl_context=ssl.create_default_context,
+        ssl_context=None,
     )
+
     try:
         yield connection
     finally:
         connection.close()
-
 
 def rows_as_dicts(cursor):
     columns = [column[0] for column in cursor.description]
