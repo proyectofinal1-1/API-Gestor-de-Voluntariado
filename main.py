@@ -17,7 +17,33 @@ class ActivityCreate(BaseModel):
 # Cargar variables de entorno (.env)
 load_dotenv()
 
-app = FastAPI(title="API Gestor de Voluntariado", version="1.0")
+from fastapi import FastAPI, Depends
+from pydantic import BaseModel
+from datetime import datetime, time
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from database import SessionLocal
+
+app = FastAPI(
+    title="API Gestor de Voluntariado",
+    version="1.0"
+)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+class Activity(BaseModel):
+    title: str
+    description: str
+    date: datetime
+    start_time: time
+    location: str
 
 # Configurar CORS para permitir peticiones desde el frontend
 app.add_middleware(
@@ -80,7 +106,9 @@ class VolunteerUpdate(BaseModel):
 # Rutas base de tu nuevo código
 @app.get("/")
 def root():
-    return {"mensaje": "API de Gestor de Voluntariado funcionando"}
+    return {
+        "mensaje": "API de Gestor de Voluntariado funcionando"
+    }
 
 @app.get("/salud")
 def salud():
