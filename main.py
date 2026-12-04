@@ -9,6 +9,11 @@ import pg8000.dbapi
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
+class ActivityCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    date: str        # Formato ISO: "2026-12-17T13:33:43"
+    start_time: str  # Formato hora: "12:36:47"
 # Cargar variables de entorno (.env)
 load_dotenv()
 
@@ -81,7 +86,7 @@ def root():
 def salud():
     return {"status": "ok"}
 
-# --- Métodos CRUD de Voluntarios ---
+#
 
 # 1. LEER: Obtener todos los voluntarios
 @app.get("/volunteers")
