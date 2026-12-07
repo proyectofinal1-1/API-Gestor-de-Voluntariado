@@ -1,20 +1,18 @@
-import os
-from typing import Optional
-from fastapi import FastAPI, HTTPException
+
+from typing import Optional, Literal
+
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from dotenv import load_dotenv
-
-# Cargar variables del archivo .env
-load_dotenv()
-
-from fastapi import FastAPI, Depends
-from pydantic import BaseModel
-from datetime import datetime, time
+from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from database import SessionLocal
+
+
+# ==========================================
+# CONFIGURACIÓN DE FASTAPI
+# ==========================================
 
 app = FastAPI(
     title="API Gestor de Voluntariado",
@@ -22,119 +20,497 @@ app = FastAPI(
 )
 
 
+# ==========================================
+# CONEXIÓN A LA BASE DE DATOS
+# ==========================================
+
 def get_db():
     db = SessionLocal()
+
     try:
         yield db
     finally:
         db.close()
 
-class Activity(BaseModel):
-    title: str
-    description: str
-    date: datetime
-    start_time: time
-    location: str
 
-# Configurar CORS para permitir peticiones desde tu frontend (React)
+# ==========================================
+# CONFIGURACIÓN CORS
+# ==========================================
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # En producción puedes poner la URL de tu frontend en Render
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Conexión a la base de datos de Supabase
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
-if not SUPABASE_URL or not SUPABASE_KEY:
-    raise ValueError("Faltan SUPABASE_URL o SUPABASE_KEY en el archivo .env")
+# ==========================================
+# MODELOS PYDANTIC
+# ==========================================
+
+class Activity(BaseModel):
+    title: str
+    description: str
+    date: str
+    start_time: str
+    location: str
+    spots: int = Field(ge=0)
 
 
-# Modelos de datos (esquemas para crear y actualizar)
 class VolunteerCreate(BaseModel):
-    name: str
-    email: str
-    phone: str
-    status: str = "pending"
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    phone: Optional[str] = None
+    empresa: str = Field(min_length=1, max_length=150)
+    disponibilidad: str = Field(min_length=1)
+    privacidad: bool
+    activities: list[int] = Field(min_length=1, max_length=3)
+
 
 class VolunteerUpdate(BaseModel):
     name: Optional[str] = None
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
     phone: Optional[str] = None
-    status: Optional[str] = None
+    empresa: Optional[str] = None
+    disponibilidad: Optional[str] = None
+    privacidad: Optional[bool] = None
+    status: Optional[Literal["pending", "accepted"]] = None
 
-# Rutas de comprobación
+
+# ==========================================
+# RUTAS GENERALES
+# ==========================================
+
 @app.get("/")
 def root():
     return {
         "mensaje": "API de Gestor de Voluntariado funcionando"
     }
 
+
 @app.get("/salud")
 def salud():
     return {"status": "ok"}
 
+
+# ==========================================
+# ACTIVIDADES
+# ==========================================
+
+# Obtener todas las actividades con sus plazas
+
 @app.get("/activities")
 def get_activities(db: Session = Depends(get_db)):
-    result = db.execute(
-        text("SELECT * FROM public.activities ORDER BY id")
-    )
-    return [dict(row) for row in result.mappings().all()]
+
+    result = db.execute(text("""
+        SELECT
+            a.*,
+            s.plazas_ocupadas,
+            s.plazas_totales,
+            s.plazas_disponibles
+        FROM public.activities a
+        INNER JOIN public.activity_spots s
+            ON a.id = s.activity_id
+        ORDER BY a.id
+    """))
+
+    return [
+        dict(row)
+        for row in result.mappings().all()
+    ]
+
+
+# Obtener una actividad por ID
 
 @app.get("/activities/{activity_id}")
 def get_activity(
     activity_id: int,
     db: Session = Depends(get_db)
 ):
+
     result = db.execute(
-        text("SELECT * FROM public.activities WHERE id = :id"),
+        text("""
+            SELECT
+                a.*,
+                s.plazas_ocupadas,
+                s.plazas_totales,
+                s.plazas_disponibles
+            FROM public.activities a
+            INNER JOIN public.activity_spots s
+                ON a.id = s.activity_id
+            WHERE a.id = :id
+        """),
         {"id": activity_id}
     )
 
     activity = result.mappings().first()
 
     if activity is None:
-        return {"mensaje": "Actividad no encontrada"}
+        raise HTTPException(
+            status_code=404,
+            detail="Actividad no encontrada"
+        )
 
     return dict(activity)
+
+
+# Crear actividad
 
 @app.post("/activities")
 def create_activity(
     activity: Activity,
     db: Session = Depends(get_db)
 ):
+
     result = db.execute(
         text("""
             INSERT INTO public.activities
-            (title, description, date, start_time, location)
+            (title, description, date, start_time, location, spots)
             VALUES
-            (:title, :description, :date, :start_time, :location)
+            (:title, :description, :date, :start_time, :location, :spots)
             RETURNING *
         """),
         activity.model_dump()
     )
 
     db.commit()
+
     return dict(result.mappings().one())
-# 1. LEER (Read): Obtener todos los voluntarios
+
+
+# ==========================================
+# VOLUNTARIOS
+# ==========================================
+
+# Obtener todos los voluntarios
+
 @app.get("/volunteers")
+def get_volunteers(db: Session = Depends(get_db)):
 
-# 2. CREAR (Create): Añadir un nuevo voluntario
+    result = db.execute(text("""
+        SELECT *
+        FROM public.volunteers
+        ORDER BY id
+    """))
+
+    return [
+        dict(row)
+        for row in result.mappings().all()
+    ]
+
+
+# Obtener un voluntario por ID
+
+@app.get("/volunteers/{volunteer_id}")
+def get_volunteer(
+    volunteer_id: int,
+    db: Session = Depends(get_db)
+):
+
+    result = db.execute(
+        text("""
+            SELECT *
+            FROM public.volunteers
+            WHERE id = :id
+        """),
+        {"id": volunteer_id}
+    )
+
+    volunteer = result.mappings().first()
+
+    if volunteer is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Voluntario no encontrado"
+        )
+
+    return dict(volunteer)
+
+
+# ==========================================
+# REGISTRAR VOLUNTARIO E INSCRIPCIONES
+# ==========================================
+
 @app.post("/volunteers")
+def create_volunteer(
+    volunteer: VolunteerCreate,
+    db: Session = Depends(get_db)
+):
 
-# 3. ACTUALIZAR (Update): Modificar un voluntario por su ID
+    # Comprobar aceptación de privacidad
+
+    if not volunteer.privacidad:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes aceptar la política de privacidad"
+        )
+
+    # Evitar actividades duplicadas
+
+    if len(set(volunteer.activities)) != len(volunteer.activities):
+        raise HTTPException(
+            status_code=400,
+            detail="No puedes seleccionar la misma actividad varias veces"
+        )
+
+    try:
+
+        activity_ids = sorted(volunteer.activities)
+
+        # Comprobar disponibilidad de todas las actividades
+
+        for activity_id in activity_ids:
+
+            result = db.execute(
+                text("""
+                    SELECT id, spots
+                    FROM public.activities
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
+                {"id": activity_id}
+            )
+
+            activity = result.mappings().first()
+
+            if activity is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"La actividad {activity_id} no existe"
+                )
+
+            occupied = db.execute(
+                text("""
+                    SELECT COUNT(*)
+                    FROM public.enrollments
+                    WHERE activity_id = :activity_id
+                """),
+                {"activity_id": activity_id}
+            ).scalar_one()
+
+            if occupied >= activity["spots"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"La actividad {activity_id} no tiene plazas disponibles"
+                )
+
+        # Insertar voluntario
+
+        result = db.execute(
+            text("""
+                INSERT INTO public.volunteers
+                (
+                    name,
+                    email,
+                    phone,
+                    status,
+                    empresa,
+                    disponibilidad,
+                    privacidad
+                )
+                VALUES
+                (
+                    :name,
+                    :email,
+                    :phone,
+                    'pending',
+                    :empresa,
+                    :disponibilidad,
+                    :privacidad
+                )
+                RETURNING *
+            """),
+            {
+                "name": volunteer.name,
+                "email": volunteer.email,
+                "phone": volunteer.phone,
+                "empresa": volunteer.empresa,
+                "disponibilidad": volunteer.disponibilidad,
+                "privacidad": volunteer.privacidad
+            }
+        )
+
+        new_volunteer = dict(result.mappings().one())
+
+        # Insertar las inscripciones
+
+        for activity_id in activity_ids:
+
+            db.execute(
+                text("""
+                    INSERT INTO public.enrollments
+                    (
+                        volunteer_id,
+                        activity_id,
+                        attended,
+                        hours
+                    )
+                    VALUES
+                    (
+                        :volunteer_id,
+                        :activity_id,
+                        FALSE,
+                        0
+                    )
+                """),
+                {
+                    "volunteer_id": new_volunteer["id"],
+                    "activity_id": activity_id
+                }
+            )
+
+        # Confirmar transacción
+
+        db.commit()
+
+        return {
+            "mensaje": "Voluntario registrado correctamente",
+            "volunteer": new_volunteer,
+            "activities": activity_ids
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception as error:
+
+        db.rollback()
+
+        error_message = str(error)
+
+        if "volunteers_email_key" in error_message:
+            raise HTTPException(
+                status_code=409,
+                detail="Ya existe un voluntario con ese correo electrónico"
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al registrar el voluntario"
+        )
+
+
+# ==========================================
+# ACTUALIZAR VOLUNTARIO
+# ==========================================
+
 @app.put("/volunteers/{volunteer_id}")
-def update_volunteer(volunteer_id: int, volunteer: VolunteerUpdate):
-    # Filtramos solo los campos que el usuario envió para actualizar
-    datos_actualizar = {k: v for k, v in volunteer.model_dump().items() if v is not None}
-    
-    if not datos_actualizar:
-        raise HTTPException(status_code=400, detail="No se enviaron datos para actualizar")
-        
+def update_volunteer(
+    volunteer_id: int,
+    volunteer: VolunteerUpdate,
+    db: Session = Depends(get_db)
+):
 
-# 4. ELIMINAR (Delete): Borrar un voluntario por su ID
+    datos = {
+        key: value
+        for key, value in volunteer.model_dump().items()
+        if value is not None
+    }
+
+    if not datos:
+        raise HTTPException(
+            status_code=400,
+            detail="No se enviaron datos para actualizar"
+        )
+
+    campos_permitidos = {
+        "name",
+        "email",
+        "phone",
+        "empresa",
+        "disponibilidad",
+        "privacidad",
+        "status"
+    }
+
+    if not set(datos).issubset(campos_permitidos):
+        raise HTTPException(
+            status_code=400,
+            detail="Campos no permitidos"
+        )
+
+    campos = ", ".join(
+        f"{campo} = :{campo}"
+        for campo in datos
+    )
+
+    datos["volunteer_id"] = volunteer_id
+
+    try:
+
+        result = db.execute(
+            text(f"""
+                UPDATE public.volunteers
+                SET {campos}
+                WHERE id = :volunteer_id
+                RETURNING *
+            """),
+            datos
+        )
+
+        updated = result.mappings().first()
+
+        if updated is None:
+            db.rollback()
+
+            raise HTTPException(
+                status_code=404,
+                detail="Voluntario no encontrado"
+            )
+
+        db.commit()
+
+        return dict(updated)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al actualizar el voluntario"
+        )
+
+
+# ==========================================
+# ELIMINAR VOLUNTARIO
+# ==========================================
+
 @app.delete("/volunteers/{volunteer_id}")
-def delete_volunteer(volunteer_id: int):
+def delete_volunteer(
+    volunteer_id: int,
+    db: Session = Depends(get_db)
+):
+
+    result = db.execute(
+        text("""
+            DELETE FROM public.volunteers
+            WHERE id = :id
+            RETURNING id
+        """),
+        {"id": volunteer_id}
+    )
+
+    deleted = result.mappings().first()
+
+    if deleted is None:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=404,
+            detail="Voluntario no encontrado"
+        )
+
+    db.commit()
+
+    return {
+        "mensaje": "Voluntario eliminado correctamente",
+        "id": deleted["id"]
+    }
