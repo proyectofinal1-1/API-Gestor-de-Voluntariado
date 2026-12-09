@@ -1,0 +1,44 @@
+[
+  {
+    "palabras_clave": [
+      "varias",
+      "cuantas actividades",
+      "elegir",
+      "seleccionar",
+      "mas de una",
+      "dos actividades",
+      "tres actividades"
+    ],
+    "respuesta": "¡Sí! Puedes seleccionar entre 1 y 3 actividades de voluntariado en el formulario de inscripción.\n\n• Mínimo: 1 actividad.\n• Máximo: 3 actividades.\n\nElige las que mejor se adapten a tus intereses y disponibilidad."
+  },
+  {
+    "palabras_clave": [
+      "fecha",
+      "horario",
+      "cuando"
+    ],
+    "respuesta": "Las fechas y horarios de las actividades están pendientes de confirmación."
+  },
+  {
+    "palabras_clave": [
+      "inscribir",
+      "participar",
+      "ser voluntario"
+    ],
+    "respuesta": "Para participar como voluntario/a:\n\n1. Completa el formulario de inscripción.\n2. Selecciona entre 1 y 3 actividades.\n3. Envía tu solicitud.\n4. Espera la confirmación de la responsable del programa."
+  },
+  {
+    "palabras_clave": [
+      "contacto",
+      "contactar"
+    ],
+    "respuesta": "Puedes contactar con la responsable del programa de voluntariado o consultar los datos de contacto en el apartado Sobre nosotros."
+  },
+  {
+    "palabras_clave": [
+      "actividades",
+      "tipos"
+    ],
+    "respuesta": "Factoría F5 cuenta con seis tipos de voluntariado:\n\n• Mentorías.\n• Masterclass y talleres.\n• Acompañamiento a proyectos finales.\n• Sesiones Inspira.\n• Speed Dating y simulaciones de entrevistas.\n• Visitas a empresas.\n\nPuedes consultar más información en el apartado de Actividades."
+  }
+]
