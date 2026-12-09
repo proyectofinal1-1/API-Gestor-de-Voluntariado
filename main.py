@@ -91,8 +91,11 @@ class EnrollmentStatusUpdate(BaseModel):
 
 
 class AttendanceUpdate(BaseModel):
-    attended: bool
-
+    attendance_status: Literal[
+        "pending",
+        "attended",
+        "absent"
+    ]
 
 # ==========================================
 # RUTAS GENERALES
