@@ -1,4 +1,3 @@
-
 from typing import Optional, Literal
 
 from fastapi import FastAPI, HTTPException, Depends
@@ -6,23 +5,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
+from sqlalchemy.exc import IntegrityError
 from database import SessionLocal
-
 
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
 # ==========================================
 
-app = FastAPI(
-    title="API Gestor de Voluntariado",
-    version="1.3"
-)
+app = FastAPI(title="API Gestor de Voluntariado", version="1.3")
 
 
 # ==========================================
 # CONEXIÓN A LA BASE DE DATOS
 # ==========================================
+
 
 def get_db():
     db = SessionLocal()
@@ -41,7 +37,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://frontend-gestor-de-voluntariado.vercel.app",
-        "http://localhost:5173"
+        "http://localhost:5173",
     ],
     allow_credentials=False,
     allow_methods=["*"],
@@ -52,6 +48,7 @@ app.add_middleware(
 # ==========================================
 # MODELOS PYDANTIC
 # ==========================================
+
 
 class Activity(BaseModel):
     title: str = Field(min_length=1)
@@ -90,22 +87,18 @@ class EnrollmentStatusUpdate(BaseModel):
 
 
 class AttendanceUpdate(BaseModel):
-    attendance_status: Literal[
-        "pending",
-        "attended",
-        "absent"
-    ]
+    attendance_status: Literal["pending", "attended", "absent"]
+    hours: float = Field(default=0, ge=0, le=24)
 
 
 # ==========================================
 # RUTAS GENERALES
 # ==========================================
 
+
 @app.get("/")
 def root():
-    return {
-        "mensaje": "API de Gestor de Voluntariado funcionando"
-    }
+    return {"mensaje": "API de Gestor de Voluntariado funcionando"}
 
 
 @app.get("/salud")
@@ -118,6 +111,7 @@ def salud():
 # ==========================================
 
 # Obtener todas las actividades
+
 
 @app.get("/activities")
 def get_activities(db: Session = Depends(get_db)):
@@ -134,19 +128,14 @@ def get_activities(db: Session = Depends(get_db)):
         ORDER BY a.id
     """))
 
-    return [
-        dict(row)
-        for row in result.mappings().all()
-    ]
+    return [dict(row) for row in result.mappings().all()]
 
 
 # Obtener una actividad por ID
 
+
 @app.get("/activities/{activity_id}")
-def get_activity(
-    activity_id: int,
-    db: Session = Depends(get_db)
-):
+def get_activity(activity_id: int, db: Session = Depends(get_db)):
 
     result = db.execute(
         text("""
@@ -160,27 +149,22 @@ def get_activity(
                 ON a.id = s.activity_id
             WHERE a.id = :id
         """),
-        {"id": activity_id}
+        {"id": activity_id},
     )
 
     activity = result.mappings().first()
 
     if activity is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Actividad no encontrada"
-        )
+        raise HTTPException(status_code=404, detail="Actividad no encontrada")
 
     return dict(activity)
 
 
 # Crear actividad
 
+
 @app.post("/activities")
-def create_activity(
-    activity: Activity,
-    db: Session = Depends(get_db)
-):
+def create_activity(activity: Activity, db: Session = Depends(get_db)):
 
     try:
         result = db.execute(
@@ -211,7 +195,7 @@ def create_activity(
                 )
                 RETURNING *
             """),
-            activity.model_dump()
+            activity.model_dump(),
         )
 
         new_activity = dict(result.mappings().one())
@@ -222,37 +206,34 @@ def create_activity(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al crear la actividad"
-        )
+        raise HTTPException(status_code=500, detail="Error al crear la actividad")
 
 
 # Editar actividad
 
+
 @app.put("/activities/{activity_id}")
 def update_activity(
-    activity_id: int,
-    activity: Activity,
-    db: Session = Depends(get_db)
+    activity_id: int, activity: Activity, db: Session = Depends(get_db)
 ):
 
     try:
-        existing = db.execute(
-            text("""
+        existing = (
+            db.execute(
+                text("""
                 SELECT id
                 FROM public.activities
                 WHERE id = :id
                 FOR UPDATE
             """),
-            {"id": activity_id}
-        ).mappings().first()
+                {"id": activity_id},
+            )
+            .mappings()
+            .first()
+        )
 
         if existing is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Actividad no encontrada"
-            )
+            raise HTTPException(status_code=404, detail="Actividad no encontrada")
 
         occupied = db.execute(
             text("""
@@ -261,7 +242,7 @@ def update_activity(
                 WHERE activity_id = :id
                 AND status IN ('pending', 'accepted')
             """),
-            {"id": activity_id}
+            {"id": activity_id},
         ).scalar_one()
 
         if activity.spots < occupied:
@@ -270,7 +251,7 @@ def update_activity(
                 detail=(
                     f"No puedes establecer {activity.spots} plazas. "
                     f"Actualmente hay {occupied} plazas ocupadas."
-                )
+                ),
             )
 
         result = db.execute(
@@ -289,10 +270,7 @@ def update_activity(
                 WHERE id = :id
                 RETURNING *
             """),
-            {
-                **activity.model_dump(),
-                "id": activity_id
-            }
+            {**activity.model_dump(), "id": activity_id},
         )
 
         updated = result.mappings().first()
@@ -307,36 +285,32 @@ def update_activity(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al actualizar la actividad"
-        )
+        raise HTTPException(status_code=500, detail="Error al actualizar la actividad")
 
 
 # Eliminar actividad
 
+
 @app.delete("/activities/{activity_id}")
-def delete_activity(
-    activity_id: int,
-    db: Session = Depends(get_db)
-):
+def delete_activity(activity_id: int, db: Session = Depends(get_db)):
 
     try:
-        activity = db.execute(
-            text("""
+        activity = (
+            db.execute(
+                text("""
                 SELECT id
                 FROM public.activities
                 WHERE id = :id
                 FOR UPDATE
             """),
-            {"id": activity_id}
-        ).mappings().first()
+                {"id": activity_id},
+            )
+            .mappings()
+            .first()
+        )
 
         if activity is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Actividad no encontrada"
-            )
+            raise HTTPException(status_code=404, detail="Actividad no encontrada")
 
         enrollments = db.execute(
             text("""
@@ -344,7 +318,7 @@ def delete_activity(
                 FROM public.enrollments
                 WHERE activity_id = :id
             """),
-            {"id": activity_id}
+            {"id": activity_id},
         ).scalar_one()
 
         if enrollments > 0:
@@ -353,7 +327,7 @@ def delete_activity(
                 detail=(
                     "No se puede eliminar una actividad "
                     "que tiene solicitudes o inscripciones asociadas."
-                )
+                ),
             )
 
         db.execute(
@@ -361,15 +335,12 @@ def delete_activity(
                 DELETE FROM public.activities
                 WHERE id = :id
             """),
-            {"id": activity_id}
+            {"id": activity_id},
         )
 
         db.commit()
 
-        return {
-            "mensaje": "Actividad eliminada correctamente",
-            "id": activity_id
-        }
+        return {"mensaje": "Actividad eliminada correctamente", "id": activity_id}
 
     except HTTPException:
         db.rollback()
@@ -377,10 +348,7 @@ def delete_activity(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al eliminar la actividad"
-        )
+        raise HTTPException(status_code=500, detail="Error al eliminar la actividad")
 
 
 # ==========================================
@@ -388,6 +356,7 @@ def delete_activity(
 # ==========================================
 
 # Obtener todos los voluntarios
+
 
 @app.get("/volunteers")
 def get_volunteers(db: Session = Depends(get_db)):
@@ -405,19 +374,14 @@ def get_volunteers(db: Session = Depends(get_db)):
         ORDER BY id
     """))
 
-    return [
-        dict(row)
-        for row in result.mappings().all()
-    ]
+    return [dict(row) for row in result.mappings().all()]
 
 
 # Obtener un voluntario por ID
 
+
 @app.get("/volunteers/{volunteer_id}")
-def get_volunteer(
-    volunteer_id: int,
-    db: Session = Depends(get_db)
-):
+def get_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
 
     result = db.execute(
         text("""
@@ -432,16 +396,13 @@ def get_volunteer(
             FROM public.volunteers
             WHERE id = :id
         """),
-        {"id": volunteer_id}
+        {"id": volunteer_id},
     )
 
     volunteer = result.mappings().first()
 
     if volunteer is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Voluntario no encontrado"
-        )
+        raise HTTPException(status_code=404, detail="Voluntario no encontrado")
 
     return dict(volunteer)
 
@@ -451,6 +412,7 @@ def get_volunteer(
 # ==========================================
 
 # Obtener todas las solicitudes
+
 
 @app.get("/admin/requests")
 def get_requests(db: Session = Depends(get_db)):
@@ -488,24 +450,21 @@ def get_requests(db: Session = Depends(get_db)):
         ORDER BY e.id DESC
     """))
 
-    return [
-        dict(row)
-        for row in result.mappings().all()
-    ]
+    return [dict(row) for row in result.mappings().all()]
 
 
 # Cambiar el estado de una solicitud
 
+
 @app.patch("/enrollments/{enrollment_id}/status")
 def update_enrollment_status(
-    enrollment_id: int,
-    data: EnrollmentStatusUpdate,
-    db: Session = Depends(get_db)
+    enrollment_id: int, data: EnrollmentStatusUpdate, db: Session = Depends(get_db)
 ):
 
     try:
-        enrollment = db.execute(
-            text("""
+        enrollment = (
+            db.execute(
+                text("""
                 SELECT
                     e.id,
                     e.activity_id,
@@ -517,14 +476,14 @@ def update_enrollment_status(
                 WHERE e.id = :id
                 FOR UPDATE OF a, e
             """),
-            {"id": enrollment_id}
-        ).mappings().first()
+                {"id": enrollment_id},
+            )
+            .mappings()
+            .first()
+        )
 
         if enrollment is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Solicitud no encontrada"
-            )
+            raise HTTPException(status_code=404, detail="Solicitud no encontrada")
 
         new_status = data.status
 
@@ -543,27 +502,37 @@ def update_enrollment_status(
                 """),
                 {
                     "activity_id": enrollment["activity_id"],
-                    "enrollment_id": enrollment_id
-                }
+                    "enrollment_id": enrollment_id,
+                },
             ).scalar_one()
 
             if occupied >= enrollment["spots"]:
                 raise HTTPException(
                     status_code=409,
-                    detail="No hay plazas disponibles para esta actividad"
+                    detail="No hay plazas disponibles para esta actividad",
                 )
 
         result = db.execute(
             text("""
-                UPDATE public.enrollments
-                SET status = :status
-                WHERE id = :id
-                RETURNING *
+            UPDATE public.enrollments
+            SET
+    status = :status,
+    attendance_status = CASE
+        WHEN :status = 'accepted' THEN attendance_status
+        ELSE 'pending'
+    END,
+    attended = CASE
+        WHEN :status = 'accepted' THEN attended
+        ELSE FALSE
+    END,
+    hours = CASE
+        WHEN :status = 'accepted' THEN hours
+        ELSE 0
+    END
+WHERE id = :id
+RETURNING *
             """),
-            {
-                "status": new_status,
-                "id": enrollment_id
-            }
+            {"status": new_status, "id": enrollment_id},
         )
 
         updated = result.mappings().one()
@@ -572,7 +541,7 @@ def update_enrollment_status(
 
         return {
             "mensaje": "Estado de la solicitud actualizado correctamente",
-            "enrollment": dict(updated)
+            "enrollment": dict(updated),
         }
 
     except HTTPException:
@@ -581,61 +550,63 @@ def update_enrollment_status(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al actualizar la solicitud"
-        )
+        raise HTTPException(status_code=500, detail="Error al actualizar la solicitud")
 
 
 # Registrar asistencia
 
+# Registrar asistencia y horas
+
+
 @app.patch("/enrollments/{enrollment_id}/attendance")
 def update_attendance(
-    enrollment_id: int,
-    data: AttendanceUpdate,
-    db: Session = Depends(get_db)
+    enrollment_id: int, data: AttendanceUpdate, db: Session = Depends(get_db)
 ):
 
     try:
-        enrollment = db.execute(
-            text("""
+        enrollment = (
+            db.execute(
+                text("""
                 SELECT id, status
                 FROM public.enrollments
                 WHERE id = :id
                 FOR UPDATE
             """),
-            {"id": enrollment_id}
-        ).mappings().first()
+                {"id": enrollment_id},
+            )
+            .mappings()
+            .first()
+        )
 
         if enrollment is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Inscripción no encontrada"
-            )
+            raise HTTPException(status_code=404, detail="Inscripción no encontrada")
 
         if enrollment["status"] != "accepted":
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "Solo se puede registrar asistencia "
-                    "en solicitudes aceptadas"
-                )
+                    "Solo se puede registrar asistencia " "en solicitudes aceptadas"
+                ),
             )
+
+        horas_registradas = data.hours if data.attendance_status == "attended" else 0
 
         result = db.execute(
             text("""
                 UPDATE public.enrollments
                 SET
                     attendance_status = :attendance_status,
-                    attended = :attended
+                    attended = :attended,
+                    hours = :hours
                 WHERE id = :id
                 RETURNING *
             """),
             {
                 "attendance_status": data.attendance_status,
                 "attended": data.attendance_status == "attended",
-                "id": enrollment_id
-            }
+                "hours": horas_registradas,
+                "id": enrollment_id,
+            },
         )
 
         updated = result.mappings().one()
@@ -643,8 +614,8 @@ def update_attendance(
         db.commit()
 
         return {
-            "mensaje": "Asistencia actualizada correctamente",
-            "enrollment": dict(updated)
+            "mensaje": "Asistencia y horas actualizadas correctamente",
+            "enrollment": dict(updated),
         }
 
     except HTTPException:
@@ -653,32 +624,26 @@ def update_attendance(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al registrar la asistencia"
-        )
+        raise HTTPException(status_code=500, detail="Error al registrar la asistencia")
 
 
 # ==========================================
 # REGISTRAR VOLUNTARIO E INSCRIPCIONES
 # ==========================================
 
+
 @app.post("/volunteers")
-def create_volunteer(
-    volunteer: VolunteerCreate,
-    db: Session = Depends(get_db)
-):
+def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
 
     if not volunteer.privacidad:
         raise HTTPException(
-            status_code=400,
-            detail="Debes aceptar la política de privacidad"
+            status_code=400, detail="Debes aceptar la política de privacidad"
         )
 
     if len(set(volunteer.activities)) != len(volunteer.activities):
         raise HTTPException(
             status_code=400,
-            detail="No puedes seleccionar la misma actividad varias veces"
+            detail="No puedes seleccionar la misma actividad varias veces",
         )
 
     try:
@@ -695,15 +660,14 @@ def create_volunteer(
                     WHERE id = :id
                     FOR UPDATE
                 """),
-                {"id": activity_id}
+                {"id": activity_id},
             )
 
             activity = result.mappings().first()
 
             if activity is None:
                 raise HTTPException(
-                    status_code=404,
-                    detail=f"La actividad {activity_id} no existe"
+                    status_code=404, detail=f"La actividad {activity_id} no existe"
                 )
 
             occupied = db.execute(
@@ -713,16 +677,15 @@ def create_volunteer(
                     WHERE activity_id = :activity_id
                     AND status IN ('pending', 'accepted')
                 """),
-                {"activity_id": activity_id}
+                {"activity_id": activity_id},
             ).scalar_one()
 
             if occupied >= activity["spots"]:
                 raise HTTPException(
                     status_code=409,
                     detail=(
-                        f"La actividad {activity_id} "
-                        "no tiene plazas disponibles"
-                    )
+                        f"La actividad {activity_id} " "no tiene plazas disponibles"
+                    ),
                 )
 
         # Crear voluntario.
@@ -763,8 +726,8 @@ def create_volunteer(
                 "phone": volunteer.phone,
                 "empresa": volunteer.empresa,
                 "disponibilidad": volunteer.disponibilidad,
-                "privacidad": volunteer.privacidad
-            }
+                "privacidad": volunteer.privacidad,
+            },
         )
 
         new_volunteer = dict(result.mappings().one())
@@ -793,10 +756,7 @@ def create_volunteer(
                         'pending'
                     )
                 """),
-                {
-                    "volunteer_id": new_volunteer["id"],
-                    "activity_id": activity_id
-                }
+                {"volunteer_id": new_volunteer["id"], "activity_id": activity_id},
             )
 
         db.commit()
@@ -804,7 +764,7 @@ def create_volunteer(
         return {
             "mensaje": "Voluntario registrado correctamente",
             "volunteer": new_volunteer,
-            "activities": activity_ids
+            "activities": activity_ids,
         }
 
     except HTTPException:
@@ -819,36 +779,29 @@ def create_volunteer(
         if "volunteers_email_key" in error_message:
             raise HTTPException(
                 status_code=409,
-                detail="Ya existe un voluntario con ese correo electrónico"
+                detail="Ya existe un voluntario con ese correo electrónico",
             )
 
-        raise HTTPException(
-            status_code=500,
-            detail="Error al registrar el voluntario"
-        )
+        raise HTTPException(status_code=500, detail="Error al registrar el voluntario")
 
 
 # ==========================================
 # ACTUALIZAR VOLUNTARIO
 # ==========================================
 
+
 @app.put("/volunteers/{volunteer_id}")
 def update_volunteer(
-    volunteer_id: int,
-    volunteer: VolunteerUpdate,
-    db: Session = Depends(get_db)
+    volunteer_id: int, volunteer: VolunteerUpdate, db: Session = Depends(get_db)
 ):
 
     datos = {
-        key: value
-        for key, value in volunteer.model_dump().items()
-        if value is not None
+        key: value for key, value in volunteer.model_dump().items() if value is not None
     }
 
     if not datos:
         raise HTTPException(
-            status_code=400,
-            detail="No se enviaron datos para actualizar"
+            status_code=400, detail="No se enviaron datos para actualizar"
         )
 
     campos_permitidos = {
@@ -857,19 +810,13 @@ def update_volunteer(
         "phone",
         "empresa",
         "disponibilidad",
-        "privacidad"
+        "privacidad",
     }
 
     if not set(datos).issubset(campos_permitidos):
-        raise HTTPException(
-            status_code=400,
-            detail="Campos no permitidos"
-        )
+        raise HTTPException(status_code=400, detail="Campos no permitidos")
 
-    campos = ", ".join(
-        f"{campo} = :{campo}"
-        for campo in datos
-    )
+    campos = ", ".join(f"{campo} = :{campo}" for campo in datos)
 
     datos["volunteer_id"] = volunteer_id
 
@@ -888,17 +835,14 @@ def update_volunteer(
                     disponibilidad,
                     privacidad
             """),
-            datos
+            datos,
         )
 
         updated = result.mappings().first()
 
         if updated is None:
             db.rollback()
-            raise HTTPException(
-                status_code=404,
-                detail="Voluntario no encontrado"
-            )
+            raise HTTPException(status_code=404, detail="Voluntario no encontrado")
 
         db.commit()
 
@@ -910,21 +854,16 @@ def update_volunteer(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al actualizar el voluntario"
-        )
+        raise HTTPException(status_code=500, detail="Error al actualizar el voluntario")
 
 
 # ==========================================
 # ELIMINAR VOLUNTARIO
 # ==========================================
 
+
 @app.delete("/volunteers/{volunteer_id}")
-def delete_volunteer(
-    volunteer_id: int,
-    db: Session = Depends(get_db)
-):
+def delete_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
 
     try:
         enrollments = db.execute(
@@ -933,7 +872,7 @@ def delete_volunteer(
                 FROM public.enrollments
                 WHERE volunteer_id = :id
             """),
-            {"id": volunteer_id}
+            {"id": volunteer_id},
         ).scalar_one()
 
         if enrollments > 0:
@@ -942,7 +881,7 @@ def delete_volunteer(
                 detail=(
                     "No se puede eliminar un voluntario "
                     "que tiene solicitudes o inscripciones asociadas."
-                )
+                ),
             )
 
         result = db.execute(
@@ -951,23 +890,17 @@ def delete_volunteer(
                 WHERE id = :id
                 RETURNING id
             """),
-            {"id": volunteer_id}
+            {"id": volunteer_id},
         )
 
         deleted = result.mappings().first()
 
         if deleted is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Voluntario no encontrado"
-            )
+            raise HTTPException(status_code=404, detail="Voluntario no encontrado")
 
         db.commit()
 
-        return {
-            "mensaje": "Voluntario eliminado correctamente",
-            "id": deleted["id"]
-        }
+        return {"mensaje": "Voluntario eliminado correctamente", "id": deleted["id"]}
 
     except HTTPException:
         db.rollback()
@@ -975,7 +908,4 @@ def delete_volunteer(
 
     except Exception:
         db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error al eliminar el voluntario"
-        )
+        raise HTTPException(status_code=500, detail="Error al eliminar el voluntario")
