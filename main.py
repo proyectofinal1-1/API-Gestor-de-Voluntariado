@@ -16,7 +16,7 @@ from database import SessionLocal
 
 app = FastAPI(
     title="API Gestor de Voluntariado",
-    version="1.1"
+    version="1.2"
 )
 
 
@@ -54,12 +54,16 @@ app.add_middleware(
 # ==========================================
 
 class Activity(BaseModel):
-    title: str
-    description: str
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
     date: str
     start_time: str
-    location: str
+    location: str = Field(min_length=1)
     spots: int = Field(ge=1)
+
+    category: str = Field(min_length=1)
+    modality: str = Field(min_length=1)
+    image: str = Field(min_length=1)
 
 
 class VolunteerCreate(BaseModel):
@@ -175,20 +179,50 @@ def create_activity(
     db: Session = Depends(get_db)
 ):
 
-    result = db.execute(
-        text("""
-            INSERT INTO public.activities
-            (title, description, date, start_time, location, spots)
-            VALUES
-            (:title, :description, :date, :start_time, :location, :spots)
-            RETURNING *
-        """),
-        activity.model_dump()
-    )
+    try:
+        result = db.execute(
+            text("""
+                INSERT INTO public.activities
+                (
+                    title,
+                    description,
+                    date,
+                    start_time,
+                    location,
+                    spots,
+                    category,
+                    modality,
+                    image
+                )
+                VALUES
+                (
+                    :title,
+                    :description,
+                    :date,
+                    :start_time,
+                    :location,
+                    :spots,
+                    :category,
+                    :modality,
+                    :image
+                )
+                RETURNING *
+            """),
+            activity.model_dump()
+        )
 
-    db.commit()
+        new_activity = dict(result.mappings().one())
 
-    return dict(result.mappings().one())
+        db.commit()
+
+        return new_activity
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Error al crear la actividad"
+        )
 
 
 # Editar actividad
@@ -201,6 +235,48 @@ def update_activity(
 ):
 
     try:
+        # Bloquear la actividad mientras se actualiza
+
+        existing = db.execute(
+            text("""
+                SELECT id
+                FROM public.activities
+                WHERE id = :id
+                FOR UPDATE
+            """),
+            {"id": activity_id}
+        ).mappings().first()
+
+        if existing is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Actividad no encontrada"
+            )
+
+        # Comprobar plazas ocupadas
+
+        occupied = db.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM public.enrollments
+                WHERE activity_id = :id
+                AND status IN ('pending', 'accepted')
+            """),
+            {"id": activity_id}
+        ).scalar_one()
+
+        # No permitir reducir la capacidad por debajo
+        # de las plazas que ya están reservadas
+
+        if activity.spots < occupied:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"No puedes establecer {activity.spots} plazas. "
+                    f"Actualmente hay {occupied} plazas ocupadas."
+                )
+            )
+
         result = db.execute(
             text("""
                 UPDATE public.activities
@@ -210,7 +286,10 @@ def update_activity(
                     date = :date,
                     start_time = :start_time,
                     location = :location,
-                    spots = :spots
+                    spots = :spots,
+                    category = :category,
+                    modality = :modality,
+                    image = :image
                 WHERE id = :id
                 RETURNING *
             """),
@@ -222,18 +301,12 @@ def update_activity(
 
         updated = result.mappings().first()
 
-        if updated is None:
-            db.rollback()
-            raise HTTPException(
-                status_code=404,
-                detail="Actividad no encontrada"
-            )
-
         db.commit()
 
         return dict(updated)
 
     except HTTPException:
+        db.rollback()
         raise
 
     except Exception:
@@ -253,8 +326,6 @@ def delete_activity(
 ):
 
     try:
-        # Comprobar que existe y bloquear la actividad
-
         activity = db.execute(
             text("""
                 SELECT id
@@ -271,7 +342,7 @@ def delete_activity(
                 detail="Actividad no encontrada"
             )
 
-        # No borrar actividades con historial de inscripciones
+        # Conservar el historial de solicitudes
 
         enrollments = db.execute(
             text("""
@@ -371,9 +442,6 @@ def get_volunteer(
 # SOLICITUDES / INSCRIPCIONES
 # ==========================================
 
-# Obtener todas las solicitudes con datos del voluntario
-# y de la actividad
-
 @app.get("/admin/requests")
 def get_requests(db: Session = Depends(get_db)):
 
@@ -425,8 +493,6 @@ def update_enrollment_status(
 ):
 
     try:
-        # Obtener inscripción y bloquear su actividad
-
         enrollment = db.execute(
             text("""
                 SELECT
@@ -539,7 +605,10 @@ def update_attendance(
         if enrollment["status"] != "accepted":
             raise HTTPException(
                 status_code=409,
-                detail="Solo se puede registrar asistencia en solicitudes aceptadas"
+                detail=(
+                    "Solo se puede registrar asistencia "
+                    "en solicitudes aceptadas"
+                )
             )
 
         result = db.execute(
@@ -601,8 +670,7 @@ def create_volunteer(
     try:
         activity_ids = sorted(volunteer.activities)
 
-        # Comprobar disponibilidad.
-        # Pending y accepted cuentan como plazas ocupadas.
+        # Comprobar disponibilidad
 
         for activity_id in activity_ids:
 
@@ -637,7 +705,10 @@ def create_volunteer(
             if occupied >= activity["spots"]:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"La actividad {activity_id} no tiene plazas disponibles"
+                    detail=(
+                        f"La actividad {activity_id} "
+                        "no tiene plazas disponibles"
+                    )
                 )
 
         # Crear voluntario
@@ -830,9 +901,6 @@ def delete_volunteer(
 ):
 
     try:
-        # Conservar el historial de inscripciones.
-        # No permitir borrar voluntarios que tengan historial.
-
         enrollments = db.execute(
             text("""
                 SELECT COUNT(*)
