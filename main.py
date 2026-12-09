@@ -9,15 +9,11 @@ from sqlalchemy.orm import Session
 
 from database import SessionLocal 
 from chatbot_backend import chatbot
-import importlib
 from fastapi import FastAPI
-chatbot = importlib.import_module("Chatbot-backend.chatbot")
 
 app = FastAPI()
 
 
-# Conectar las rutas del chatbot
-app.include_router(chatbot.router)
 
 
 
@@ -60,6 +56,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Conectar las rutas del chatbot
+app.include_router(chatbot.router)
 
 
 # ==========================================
