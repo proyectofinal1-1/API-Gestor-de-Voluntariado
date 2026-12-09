@@ -455,6 +455,7 @@ def get_requests(db: Session = Depends(get_db)):
             e.activity_id,
             e.status,
             e.attended,
+            e.attendance_status,
             e.hours,
 
             v.name,
@@ -488,13 +489,66 @@ def get_requests(db: Session = Depends(get_db)):
 
 # Cambiar el estado de una solicitud
 
-@app.patch("/enrollments/{enrollment_id}/status")
-def update_enrollment_status(
+@app.patch("/enrollments/{enrollment_id}/attendance")
+def update_attendance(
     enrollment_id: int,
-    data: EnrollmentStatusUpdate,
+    data: AttendanceUpdate,
     db: Session = Depends(get_db)
 ):
+    try:
+        # Comprobar que la inscripción existe y está aceptada
+        enrollment = db.execute(
+            text("""
+                SELECT id, status
+                FROM public.enrollments
+                WHERE id = :id
+            """),
+            {"id": enrollment_id}
+        ).mappings().first()
 
+        if not enrollment:
+            raise HTTPException(
+                status_code=404,
+                detail="Enrollment not found"
+            )
+
+        if enrollment["status"] != "accepted":
+            raise HTTPException(
+                status_code=400,
+                detail="Only accepted enrollments can register attendance"
+            )
+
+        # Actualizar asistencia
+        result = db.execute(
+            text("""
+                UPDATE public.enrollments
+                SET
+                    attendance_status = :attendance_status,
+                    attended = :attended
+                WHERE id = :id
+                RETURNING *
+            """),
+            {
+                "id": enrollment_id,
+                "attendance_status": data.attendance_status,
+                "attended": data.attendance_status == "attended"
+            }
+        ).mappings().first()
+
+        db.commit()
+
+        return dict(result)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Error updating attendance"
+        )
     try:
         enrollment = db.execute(
             text("""
