@@ -102,8 +102,11 @@ class EnrollmentStatusUpdate(BaseModel):
 
 
 class AttendanceUpdate(BaseModel):
-    attended: bool
-
+    attendance_status: Literal[
+        "pending",
+        "attended",
+        "absent"
+    ]
 
 # ==========================================
 # RUTAS GENERALES
@@ -453,6 +456,8 @@ def get_volunteer(
 # SOLICITUDES / INSCRIPCIONES
 # ==========================================
 
+# Obtener todas las solicitudes
+
 @app.get("/admin/requests")
 def get_requests(db: Session = Depends(get_db)):
 
@@ -463,6 +468,7 @@ def get_requests(db: Session = Depends(get_db)):
             e.activity_id,
             e.status,
             e.attended,
+            e.attendance_status,
             e.hours,
 
             v.name,
@@ -625,12 +631,15 @@ def update_attendance(
         result = db.execute(
             text("""
                 UPDATE public.enrollments
-                SET attended = :attended
+                SET
+                    attendance_status = :attendance_status,
+                    attended = :attended
                 WHERE id = :id
                 RETURNING *
             """),
             {
-                "attended": data.attended,
+                "attendance_status": data.attendance_status,
+                "attended": data.attendance_status == "attended",
                 "id": enrollment_id
             }
         )
@@ -654,7 +663,6 @@ def update_attendance(
             status_code=500,
             detail="Error al registrar la asistencia"
         )
-
 
 # ==========================================
 # REGISTRAR VOLUNTARIO E INSCRIPCIONES
