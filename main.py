@@ -7,8 +7,21 @@ from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from database import SessionLocal
+from database import SessionLocal 
+from chatbot_backend import chatbot
+import importlib
+from fastapi import FastAPI
+chatbot = importlib.import_module("Chatbot-backend.chatbot")
 
+app = FastAPI()
+
+
+# Conectar las rutas del chatbot
+app.include_router(chatbot.router)
+
+
+
+app = FastAPI()
 
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
