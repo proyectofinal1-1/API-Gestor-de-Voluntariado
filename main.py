@@ -16,7 +16,7 @@ from database import SessionLocal
 
 app = FastAPI(
     title="API Gestor de Voluntariado",
-    version="1.2"
+    version="1.3"
 )
 
 
@@ -83,7 +83,6 @@ class VolunteerUpdate(BaseModel):
     empresa: Optional[str] = None
     disponibilidad: Optional[str] = None
     privacidad: Optional[bool] = None
-    status: Optional[Literal["pending", "accepted"]] = None
 
 
 class EnrollmentStatusUpdate(BaseModel):
@@ -96,6 +95,7 @@ class AttendanceUpdate(BaseModel):
         "attended",
         "absent"
     ]
+
 
 # ==========================================
 # RUTAS GENERALES
@@ -238,8 +238,6 @@ def update_activity(
 ):
 
     try:
-        # Bloquear la actividad mientras se actualiza
-
         existing = db.execute(
             text("""
                 SELECT id
@@ -256,8 +254,6 @@ def update_activity(
                 detail="Actividad no encontrada"
             )
 
-        # Comprobar plazas ocupadas
-
         occupied = db.execute(
             text("""
                 SELECT COUNT(*)
@@ -267,9 +263,6 @@ def update_activity(
             """),
             {"id": activity_id}
         ).scalar_one()
-
-        # No permitir reducir la capacidad por debajo
-        # de las plazas que ya están reservadas
 
         if activity.spots < occupied:
             raise HTTPException(
@@ -345,8 +338,6 @@ def delete_activity(
                 detail="Actividad no encontrada"
             )
 
-        # Conservar el historial de solicitudes
-
         enrollments = db.execute(
             text("""
                 SELECT COUNT(*)
@@ -402,7 +393,14 @@ def delete_activity(
 def get_volunteers(db: Session = Depends(get_db)):
 
     result = db.execute(text("""
-        SELECT *
+        SELECT
+            id,
+            name,
+            email,
+            phone,
+            empresa,
+            disponibilidad,
+            privacidad
         FROM public.volunteers
         ORDER BY id
     """))
@@ -423,7 +421,14 @@ def get_volunteer(
 
     result = db.execute(
         text("""
-            SELECT *
+            SELECT
+                id,
+                name,
+                email,
+                phone,
+                empresa,
+                disponibilidad,
+                privacidad
             FROM public.volunteers
             WHERE id = :id
         """),
@@ -653,6 +658,7 @@ def update_attendance(
             detail="Error al registrar la asistencia"
         )
 
+
 # ==========================================
 # REGISTRAR VOLUNTARIO E INSCRIPCIONES
 # ==========================================
@@ -719,7 +725,8 @@ def create_volunteer(
                     )
                 )
 
-        # Crear voluntario
+        # Crear voluntario.
+        # Ya no se utiliza volunteers.status.
 
         result = db.execute(
             text("""
@@ -728,7 +735,6 @@ def create_volunteer(
                     name,
                     email,
                     phone,
-                    status,
                     empresa,
                     disponibilidad,
                     privacidad
@@ -738,12 +744,18 @@ def create_volunteer(
                     :name,
                     :email,
                     :phone,
-                    'pending',
                     :empresa,
                     :disponibilidad,
                     :privacidad
                 )
-                RETURNING *
+                RETURNING
+                    id,
+                    name,
+                    email,
+                    phone,
+                    empresa,
+                    disponibilidad,
+                    privacidad
             """),
             {
                 "name": volunteer.name,
@@ -845,8 +857,7 @@ def update_volunteer(
         "phone",
         "empresa",
         "disponibilidad",
-        "privacidad",
-        "status"
+        "privacidad"
     }
 
     if not set(datos).issubset(campos_permitidos):
@@ -868,7 +879,14 @@ def update_volunteer(
                 UPDATE public.volunteers
                 SET {campos}
                 WHERE id = :volunteer_id
-                RETURNING *
+                RETURNING
+                    id,
+                    name,
+                    email,
+                    phone,
+                    empresa,
+                    disponibilidad,
+                    privacidad
             """),
             datos
         )
