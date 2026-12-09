@@ -94,9 +94,7 @@ class VolunteerUpdate(BaseModel):
     status: Optional[Literal["pending", "accepted"]] = None
 
 
-# ==========================================
-# RUTAS GENERALES
-# ==========================================
+
 
 @app.get("/")
 def root():
@@ -110,9 +108,7 @@ def salud():
     return {"status": "ok"}
 
 
-# ==========================================
-# ACTIVIDADES
-# ==========================================
+
 
 # Obtener todas las actividades con sus plazas
 
@@ -137,7 +133,6 @@ def get_activities(db: Session = Depends(get_db)):
     ]
 
 
-# Obtener una actividad por ID
 
 @app.get("/activities/{activity_id}")
 def get_activity(
@@ -171,8 +166,6 @@ def get_activity(
     return dict(activity)
 
 
-# Crear actividad
-
 @app.post("/activities")
 def create_activity(
     activity: Activity,
@@ -195,9 +188,7 @@ def create_activity(
     return dict(result.mappings().one())
 
 
-# ==========================================
-# VOLUNTARIOS
-# ==========================================
+
 
 # Obtener todos los voluntarios
 
@@ -216,7 +207,7 @@ def get_volunteers(db: Session = Depends(get_db)):
     ]
 
 
-# Obtener un voluntario por ID
+
 
 @app.get("/volunteers/{volunteer_id}")
 def get_volunteer(
@@ -244,9 +235,7 @@ def get_volunteer(
     return dict(volunteer)
 
 
-# ==========================================
-# REGISTRAR VOLUNTARIO E INSCRIPCIONES
-# ==========================================
+
 
 @app.post("/volunteers")
 def create_volunteer(
@@ -274,7 +263,7 @@ def create_volunteer(
 
         activity_ids = sorted(volunteer.activities)
 
-        # Comprobar disponibilidad de todas las actividades
+   
 
         for activity_id in activity_ids:
 
@@ -311,7 +300,7 @@ def create_volunteer(
                     detail=f"La actividad {activity_id} no tiene plazas disponibles"
                 )
 
-        # Insertar voluntario
+      
 
         result = db.execute(
             text("""
@@ -349,7 +338,7 @@ def create_volunteer(
 
         new_volunteer = dict(result.mappings().one())
 
-        # Insertar las inscripciones
+      
 
         for activity_id in activity_ids:
 
@@ -376,7 +365,7 @@ def create_volunteer(
                 }
             )
 
-        # Confirmar transacción
+  
 
         db.commit()
 
@@ -408,9 +397,6 @@ def create_volunteer(
         )
 
 
-# ==========================================
-# ACTUALIZAR VOLUNTARIO
-# ==========================================
 
 @app.put("/volunteers/{volunteer_id}")
 def update_volunteer(
@@ -494,9 +480,7 @@ def update_volunteer(
         )
 
 
-# ==========================================
-# ELIMINAR VOLUNTARIO
-# ==========================================
+
 
 @app.delete("/volunteers/{volunteer_id}")
 def delete_volunteer(
