@@ -1,7 +1,10 @@
+import os
+from typing import Annotated, Optional, Literal
 
-from typing import Optional, Literal
-
-from fastapi import FastAPI, HTTPException, Depends
+import cloudinary
+import cloudinary.uploader
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, HTTPException, Depends, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
@@ -9,20 +12,41 @@ from sqlalchemy.orm import Session
 
 from database import SessionLocal
 
+load_dotenv()
 
-# ==========================================
-# CONFIGURACIÓN DE FASTAPI
-# ==========================================
+cloudinary.config(
+    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.getenv("CLOUDINARY_API_KEY"),
+    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+    secure=True,
+)
+
+
+async def upload_media(file: UploadFile, folder: str = "voluntariado") -> dict:
+    try:
+        result = cloudinary.uploader.upload(
+            file.file,
+            folder=folder,
+            resource_type="auto",
+        )
+        return {
+            "public_id": result["public_id"],
+            "url": result["secure_url"],
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al subir archivo a Cloudinary: {exc}",
+        )
+    finally:
+        await file.close()
+
 
 app = FastAPI(
     title="API Gestor de Voluntariado",
     version="1.0"
 )
 
-
-# ==========================================
-# CONEXIÓN A LA BASE DE DATOS
-# ==========================================
 
 def get_db():
     db = SessionLocal()
@@ -32,11 +56,6 @@ def get_db():
     finally:
         db.close()
 
-
-# ==========================================
-# CONFIGURACIÓN CORS
-# ==========================================
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -45,10 +64,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-# ==========================================
-# MODELOS PYDANTIC
-# ==========================================
 
 class Activity(BaseModel):
     title: str
@@ -513,4 +528,16 @@ def delete_volunteer(
     return {
         "mensaje": "Voluntario eliminado correctamente",
         "id": deleted["id"]
+    }
+
+
+
+
+@app.post("/upload")
+async def upload_file_endpoint(file: Annotated[UploadFile, File()]):
+    uploaded = await upload_media(file)
+    return {
+        "filename": file.filename,
+        "public_id": uploaded["public_id"],
+        "url": uploaded["url"],
     }
