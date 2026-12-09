@@ -445,6 +445,8 @@ def get_volunteer(
 # SOLICITUDES / INSCRIPCIONES
 # ==========================================
 
+# Obtener todas las solicitudes
+
 @app.get("/admin/requests")
 def get_requests(db: Session = Depends(get_db)):
 
@@ -489,66 +491,13 @@ def get_requests(db: Session = Depends(get_db)):
 
 # Cambiar el estado de una solicitud
 
-@app.patch("/enrollments/{enrollment_id}/attendance")
-def update_attendance(
+@app.patch("/enrollments/{enrollment_id}/status")
+def update_enrollment_status(
     enrollment_id: int,
-    data: AttendanceUpdate,
+    data: EnrollmentStatusUpdate,
     db: Session = Depends(get_db)
 ):
-    try:
-        # Comprobar que la inscripción existe y está aceptada
-        enrollment = db.execute(
-            text("""
-                SELECT id, status
-                FROM public.enrollments
-                WHERE id = :id
-            """),
-            {"id": enrollment_id}
-        ).mappings().first()
 
-        if not enrollment:
-            raise HTTPException(
-                status_code=404,
-                detail="Enrollment not found"
-            )
-
-        if enrollment["status"] != "accepted":
-            raise HTTPException(
-                status_code=400,
-                detail="Only accepted enrollments can register attendance"
-            )
-
-        # Actualizar asistencia
-        result = db.execute(
-            text("""
-                UPDATE public.enrollments
-                SET
-                    attendance_status = :attendance_status,
-                    attended = :attended
-                WHERE id = :id
-                RETURNING *
-            """),
-            {
-                "id": enrollment_id,
-                "attendance_status": data.attendance_status,
-                "attended": data.attendance_status == "attended"
-            }
-        ).mappings().first()
-
-        db.commit()
-
-        return dict(result)
-
-    except HTTPException:
-        db.rollback()
-        raise
-
-    except Exception:
-        db.rollback()
-        raise HTTPException(
-            status_code=500,
-            detail="Error updating attendance"
-        )
     try:
         enrollment = db.execute(
             text("""
@@ -671,12 +620,15 @@ def update_attendance(
         result = db.execute(
             text("""
                 UPDATE public.enrollments
-                SET attended = :attended
+                SET
+                    attendance_status = :attendance_status,
+                    attended = :attended
                 WHERE id = :id
                 RETURNING *
             """),
             {
-                "attended": data.attended,
+                "attendance_status": data.attendance_status,
+                "attended": data.attendance_status == "attended",
                 "id": enrollment_id
             }
         )
@@ -700,7 +652,6 @@ def update_attendance(
             status_code=500,
             detail="Error al registrar la asistencia"
         )
-
 
 # ==========================================
 # REGISTRAR VOLUNTARIO E INSCRIPCIONES
