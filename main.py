@@ -8,6 +8,19 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from database import SessionLocal
 
+
+from database import SessionLocal 
+from chatbot_backend import chatbot
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+
+
+
+app = FastAPI()
+
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
 # ==========================================
@@ -43,6 +56,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Conectar las rutas del chatbot
+app.include_router(chatbot.router)
 
 
 # ==========================================
