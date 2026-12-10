@@ -580,8 +580,8 @@ def update_enrollment_status(
 
         raise HTTPException(
             status_code=500,
-            detail="Error al actualizar la solicitud"
-        )
+            detail="No se ha podido actualizar la solicitud. Inténtalo de nuevo más tarde."
+    )
 
 # Registrar asistencia
 
