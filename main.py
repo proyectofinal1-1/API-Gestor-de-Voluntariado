@@ -465,26 +465,28 @@ def get_requests(db: Session = Depends(get_db)):
 # Cambiar el estado de una solicitud
 
 
+
 @app.patch("/enrollments/{enrollment_id}/status")
 def update_enrollment_status(
-    enrollment_id: int, data: EnrollmentStatusUpdate, db: Session = Depends(get_db)
+    enrollment_id: int,
+    data: EnrollmentStatusUpdate,
+    db: Session = Depends(get_db)
 ):
-
     try:
         enrollment = (
             db.execute(
                 text("""
-                SELECT
-                    e.id,
-                    e.activity_id,
-                    e.status,
-                    a.spots
-                FROM public.enrollments e
-                INNER JOIN public.activities a
-                    ON a.id = e.activity_id
-                WHERE e.id = :id
-                FOR UPDATE OF a, e
-            """),
+                    SELECT
+                        e.id,
+                        e.activity_id,
+                        e.status,
+                        a.spots
+                    FROM public.enrollments e
+                    INNER JOIN public.activities a
+                        ON a.id = e.activity_id
+                    WHERE e.id = :id
+                    FOR UPDATE OF a, e
+                """),
                 {"id": enrollment_id},
             )
             .mappings()
@@ -492,7 +494,10 @@ def update_enrollment_status(
         )
 
         if enrollment is None:
-            raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+            raise HTTPException(
+                status_code=404,
+                detail="Solicitud no encontrada"
+            )
 
         new_status = data.status
 
@@ -521,27 +526,35 @@ def update_enrollment_status(
                     detail="No hay plazas disponibles para esta actividad",
                 )
 
+        # Actualizar estado de la solicitud
+
         result = db.execute(
             text("""
-            UPDATE public.enrollments
-            SET
-    status = :status,
-    attendance_status = CASE
-        WHEN :status = 'accepted' THEN attendance_status
-        ELSE 'pending'
-    END,
-    attended = CASE
-        WHEN :status = 'accepted' THEN attended
-        ELSE FALSE
-    END,
-    hours = CASE
-        WHEN :status = 'accepted' THEN hours
-        ELSE 0
-    END
-WHERE id = :id
-RETURNING *
+                UPDATE public.enrollments
+                SET
+                    status = CAST(:status AS VARCHAR),
+                    attendance_status = CASE
+                        WHEN CAST(:status AS VARCHAR) = 'accepted'
+                        THEN attendance_status
+                        ELSE 'pending'
+                    END,
+                    attended = CASE
+                        WHEN CAST(:status AS VARCHAR) = 'accepted'
+                        THEN attended
+                        ELSE FALSE
+                    END,
+                    hours = CASE
+                        WHEN CAST(:status AS VARCHAR) = 'accepted'
+                        THEN hours
+                        ELSE 0
+                    END
+                WHERE id = :id
+                RETURNING *
             """),
-            {"status": new_status, "id": enrollment_id},
+            {
+                "status": new_status,
+                "id": enrollment_id
+            }
         )
 
         updated = result.mappings().one()
@@ -567,9 +580,8 @@ RETURNING *
 
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail="Error al actualizar la solicitud"
         )
-
 
 # Registrar asistencia
 
