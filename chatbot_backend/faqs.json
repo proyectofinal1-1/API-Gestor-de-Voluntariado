@@ -44,5 +44,12 @@
       "tipos"
     ],
     "respuesta": "Factoría F5 cuenta con seis tipos de voluntariado:\n\n• Mentorías.\n• Masterclass y talleres.\n• Acompañamiento a proyectos finales.\n• Sesiones Inspira.\n• Speed Dating y simulaciones de entrevistas.\n• Visitas a empresas.\n\nPuedes consultar más información en el apartado de Actividades."
+  },
+  {
+    "palabras_clave": [
+      "modalidad",
+      "modalidades"
+    ],
+    "respuesta": "Online,presencial y semipresencial"
   }
 ]
