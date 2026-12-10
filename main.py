@@ -57,7 +57,7 @@ app.add_middleware(
 )
 # Conectar las rutas del chatbot
 app.include_router(chatbot.router)
-app.include_router(estadisticas.router)
+app.include_router(statistics.router)
 
 
 # ==========================================
