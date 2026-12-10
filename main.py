@@ -13,13 +13,7 @@ from database import SessionLocal
 from chatbot_backend import chatbot
 from fastapi import FastAPI
 
-app = FastAPI()
-
-
-
-
-
-app = FastAPI()
+import logging
 
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
@@ -563,9 +557,18 @@ RETURNING *
         db.rollback()
         raise
 
-    except Exception:
+    except Exception as error:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al actualizar la solicitud")
+
+        logging.exception(
+            "ERROR ACTUALIZANDO ENROLLMENT ID %s",
+            enrollment_id
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
 
 
 # Registrar asistencia
