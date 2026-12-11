@@ -1,25 +1,25 @@
+import os
+import logging
 from typing import Optional, Literal
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import APIRouter, FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+
 from database import SessionLocal
-
-
-from database import SessionLocal 
 from chatbot_backend import chatbot
-from fastapi import FastAPI
-
-import logging
+import statistics  # <--- Importa tu archivo estadisticas.py
 
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
 # ==========================================
 
 app = FastAPI(title="API Gestor de Voluntariado", version="1.3")
+
+
 
 
 # ==========================================
@@ -52,6 +52,7 @@ app.add_middleware(
 )
 # Conectar las rutas del chatbot
 app.include_router(chatbot.router)
+app.include_router(statistics.router)
 
 
 # ==========================================
