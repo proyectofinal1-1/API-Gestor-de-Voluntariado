@@ -1,17 +1,42 @@
-# React + Vite
+# API — Gestor de Voluntariado
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+FastAPI + PostgreSQL/Supabase + **Cloudinary**.
 
-Currently, two official plugins are available:
+## Instalar
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/Mac: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
 
-## React Compiler
+Rellena en `.env`:
+- `DATABASE_URL`
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+uvicorn main:app --reload
+```
 
+Docs: http://127.0.0.1:8000/docs
 
-## Expanding the ESLint configuration
+## Cloudinary
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+`POST /upload` (multipart, campo `file`) → devuelve `{ url, public_id, filename }`.
+
+Las actividades aceptan `image_url` al crear/editar.
+
+## Endpoints principales
+
+| Método | Ruta | Acción |
+|--------|------|--------|
+| GET | `/activities` | Listar actividades |
+| POST | `/activities` | Crear (incluye `image_url`) |
+| PUT | `/activities/{id}` | Actualizar |
+| DELETE | `/activities/{id}` | Eliminar |
+| POST | `/upload` | Subir imagen a Cloudinary |
+| GET/POST | `/volunteers` | Voluntarios |

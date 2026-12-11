@@ -65,6 +65,24 @@ app.add_middleware(
 )
 
 
+
+@app.on_event("startup")
+def ensure_image_column():
+    """Asegura que la tabla activities tenga la columna image_url."""
+    db = SessionLocal()
+    try:
+        db.execute(text("""
+            ALTER TABLE public.activities
+            ADD COLUMN IF NOT EXISTS image_url TEXT
+        """))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"Aviso al preparar image_url: {exc}")
+    finally:
+        db.close()
+
+
 class Activity(BaseModel):
     title: str
     description: str
@@ -72,6 +90,7 @@ class Activity(BaseModel):
     start_time: str
     location: str
     spots: int = Field(ge=0)
+    image_url: Optional[str] = None
 
 
 class VolunteerCreate(BaseModel):
@@ -172,22 +191,107 @@ def create_activity(
     db: Session = Depends(get_db)
 ):
 
+    payload = activity.model_dump()
     result = db.execute(
         text("""
             INSERT INTO public.activities
-            (title, description, date, start_time, location, spots)
+            (title, description, date, start_time, location, spots, image_url)
             VALUES
-            (:title, :description, :date, :start_time, :location, :spots)
+            (:title, :description, :date, :start_time, :location, :spots, :image_url)
             RETURNING *
         """),
-        activity.model_dump()
+        payload
     )
+
+    # Crear fila de plazas si no existe el trigger
+    nueva = result.mappings().one()
+    try:
+        db.execute(
+            text("""
+                INSERT INTO public.activity_spots (activity_id, plazas_totales, plazas_ocupadas, plazas_disponibles)
+                VALUES (:id, :spots, 0, :spots)
+                ON CONFLICT DO NOTHING
+            """),
+            {"id": nueva["id"], "spots": payload["spots"]},
+        )
+    except Exception:
+        pass
 
     db.commit()
 
-    return dict(result.mappings().one())
+    return dict(nueva)
 
 
+
+
+
+@app.put("/activities/{activity_id}")
+def update_activity(
+    activity_id: int,
+    activity: Activity,
+    db: Session = Depends(get_db)
+):
+    payload = activity.model_dump()
+    payload["activity_id"] = activity_id
+
+    result = db.execute(
+        text("""
+            UPDATE public.activities
+            SET title = :title,
+                description = :description,
+                date = :date,
+                start_time = :start_time,
+                location = :location,
+                spots = :spots,
+                image_url = :image_url
+            WHERE id = :activity_id
+            RETURNING *
+        """),
+        payload
+    )
+
+    updated = result.mappings().first()
+    if updated is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Actividad no encontrada")
+
+    # Actualizar plazas totales si existe activity_spots
+    try:
+        db.execute(
+            text("""
+                UPDATE public.activity_spots
+                SET plazas_totales = :spots,
+                    plazas_disponibles = GREATEST(:spots - plazas_ocupadas, 0)
+                WHERE activity_id = :activity_id
+            """),
+            {"spots": payload["spots"], "activity_id": activity_id},
+        )
+    except Exception:
+        pass
+
+    db.commit()
+    return dict(updated)
+
+
+@app.delete("/activities/{activity_id}")
+def delete_activity(
+    activity_id: int,
+    db: Session = Depends(get_db)
+):
+    result = db.execute(
+        text("""
+            DELETE FROM public.activities
+            WHERE id = :id
+            RETURNING id
+        """),
+        {"id": activity_id}
+    )
+    deleted = result.mappings().first()
+    if deleted is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Actividad no encontrada")
+    db.commit()
+    return {"mensaje": "Actividad eliminada correctamente", "id": deleted["id"]}
 
 
 # Obtener todos los voluntarios
