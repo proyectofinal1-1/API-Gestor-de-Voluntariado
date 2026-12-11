@@ -1,4 +1,5 @@
 import os
+import logging
 from typing import Optional, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, Depends, Header
@@ -7,15 +8,9 @@ from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+
 from database import SessionLocal
 from chatbot_backend import chatbot
-from fastapi import FastAPI
-from database import create_client, Client
-from typing import Optional, Literal
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-from database import SessionLocal
-import logging
 import statistics  # <--- Importa tu archivo estadisticas.py
 
 # ==========================================
