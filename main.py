@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from database import SessionLocal
 from chatbot_backend import chatbot
 from fastapi import FastAPI
-from supabase import create_client, Client
+from database import create_client, Client
 from typing import Optional, Literal
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
