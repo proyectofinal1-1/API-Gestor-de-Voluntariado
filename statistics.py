@@ -26,20 +26,27 @@ def verificar_admin(email: str, db: Session):
     if not result or result["role"] != "admin":
         raise HTTPException(status_code=403, detail="Acceso denegado: solo administradores")
 
+# --- AQUÍ SE REEMPLAZÓ EL BLOQUE DE LOGIN ---
 @router.post("/login")
 def login_admin(credenciales: AdminLogin, db: Session = Depends(get_db)):
     user = db.execute(
-        text("SELECT email, role, password FROM public.volunteers WHERE email = :email"),
-        {"email": credenciales.email}
+        text("""
+            SELECT email, role 
+            FROM public.volunteers 
+            WHERE email = :email 
+            AND password = crypt(:password, password)
+        """),
+        {"email": credenciales.email, "password": credenciales.password}
     ).mappings().first()
 
-    if not user or user["password"] != credenciales.password:
+    if not user:
         raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos")
 
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Acceso denegado: no eres administrador")
 
     return {"mensaje": "Login exitoso", "email": user["email"]}
+# --------------------------------------------
 
 @router.get("/horas-por-mes")
 def obtener_horas_por_mes(
