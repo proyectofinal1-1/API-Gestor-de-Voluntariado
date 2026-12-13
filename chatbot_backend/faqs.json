@@ -15,9 +15,11 @@
     "palabras_clave": [
       "fecha",
       "horario",
-      "cuando"
+      "cuando",
+      "horarios"
+
     ],
-    "respuesta": "Las fechas y horarios de las actividades están pendientes de confirmación."
+    "respuesta": "Los horarios son de  9:30 a 15:00, de lunes a viernes(flexible en la mañana segun el horario)"
   },
   {
     "palabras_clave": [
@@ -30,7 +32,9 @@
   {
     "palabras_clave": [
       "contacto",
-      "contactar"
+      "contactar",
+      "comunicarse",
+      "comunicarme"
     ],
     "respuesta": "Puedes contactar con la responsable del programa de voluntariado o consultar los datos de contacto en el apartado Sobre nosotros."
   },
@@ -40,5 +44,12 @@
       "tipos"
     ],
     "respuesta": "Factoría F5 cuenta con seis tipos de voluntariado:\n\n• Mentorías.\n• Masterclass y talleres.\n• Acompañamiento a proyectos finales.\n• Sesiones Inspira.\n• Speed Dating y simulaciones de entrevistas.\n• Visitas a empresas.\n\nPuedes consultar más información en el apartado de Actividades."
+  },
+  {
+    "palabras_clave": [
+      "modalidad",
+      "modalidades"
+    ],
+    "respuesta": "Online,presencial y semipresencial"
   }
 ]
