@@ -8,6 +8,10 @@ from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from database import SessionLocal
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 from database import SessionLocal
 from chatbot_backend import chatbot
@@ -568,6 +572,16 @@ def update_enrollment_status(
 
     except Exception as error:
         db.rollback()
+
+        logger.exception(
+            "Error al actualizar la solicitud con ID %s",
+            enrollment_id
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al actualizar la solicitud"
+        )
 
         logging.exception(
             "ERROR ACTUALIZANDO ENROLLMENT ID %s",
