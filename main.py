@@ -1,25 +1,19 @@
-import os
 import logging
 from typing import Optional, Literal
 
-from fastapi import APIRouter, FastAPI, HTTPException, Depends, Header
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+
 from database import SessionLocal
+from chatbot_backend import chatbot
+import statistics
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-from database import SessionLocal
-from chatbot_backend import chatbot
-import statistics  # <--- Importa tu archivo estadisticas.py
-from chatbot_backend import chatbot
-import logging
-
-
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
 # ==========================================
