@@ -12,6 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from database import SessionLocal
 from chatbot_backend import chatbot
 import statistics  # <--- Importa tu archivo estadisticas.py
+from chatbot_backend import chatbot
+import logging
+
 
 # ==========================================
 # CONFIGURACIÓN DE FASTAPI
@@ -25,7 +28,6 @@ app = FastAPI(title="API Gestor de Voluntariado", version="1.3")
 # ==========================================
 # CONEXIÓN A LA BASE DE DATOS
 # ==========================================
-
 
 def get_db():
     db = SessionLocal()
@@ -50,6 +52,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 # Conectar las rutas del chatbot
 app.include_router(chatbot.router)
 app.include_router(statistics.router)
@@ -59,7 +62,6 @@ app.include_router(statistics.router)
 # MODELOS PYDANTIC
 # ==========================================
 
-
 class Activity(BaseModel):
     title: str = Field(min_length=1)
     description: str = Field(min_length=1)
@@ -67,7 +69,6 @@ class Activity(BaseModel):
     start_time: str
     location: str = Field(min_length=1)
     spots: int = Field(ge=1)
-
     category: str = Field(min_length=1)
     modality: str = Field(min_length=1)
     image: str = Field(min_length=1)
@@ -78,6 +79,7 @@ class VolunteerCreate(BaseModel):
     email: EmailStr
     phone: Optional[str] = None
     empresa: str = Field(min_length=1, max_length=150)
+    description: Optional[str] = None
     disponibilidad: str = Field(min_length=1)
     privacidad: bool
     activities: list[int] = Field(min_length=1, max_length=3)
@@ -88,6 +90,7 @@ class VolunteerUpdate(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = None
     empresa: Optional[str] = None
+    description: Optional[str] = None
     disponibilidad: Optional[str] = None
     privacidad: Optional[bool] = None
 
@@ -105,7 +108,6 @@ class AttendanceUpdate(BaseModel):
 # RUTAS GENERALES
 # ==========================================
 
-
 @app.get("/")
 def root():
     return {"mensaje": "API de Gestor de Voluntariado funcionando"}
@@ -121,7 +123,6 @@ def salud():
 # ==========================================
 
 # Obtener todas las actividades
-
 
 @app.get("/activities")
 def get_activities(db: Session = Depends(get_db)):
@@ -142,7 +143,6 @@ def get_activities(db: Session = Depends(get_db)):
 
 
 # Obtener una actividad por ID
-
 
 @app.get("/activities/{activity_id}")
 def get_activity(activity_id: int, db: Session = Depends(get_db)):
@@ -171,7 +171,6 @@ def get_activity(activity_id: int, db: Session = Depends(get_db)):
 
 
 # Crear actividad
-
 
 @app.post("/activities")
 def create_activity(activity: Activity, db: Session = Depends(get_db)):
@@ -221,7 +220,6 @@ def create_activity(activity: Activity, db: Session = Depends(get_db)):
 
 # Editar actividad
 
-
 @app.put("/activities/{activity_id}")
 def update_activity(
     activity_id: int, activity: Activity, db: Session = Depends(get_db)
@@ -231,11 +229,11 @@ def update_activity(
         existing = (
             db.execute(
                 text("""
-                SELECT id
-                FROM public.activities
-                WHERE id = :id
-                FOR UPDATE
-            """),
+                    SELECT id
+                    FROM public.activities
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
                 {"id": activity_id},
             )
             .mappings()
@@ -300,7 +298,6 @@ def update_activity(
 
 # Eliminar actividad
 
-
 @app.delete("/activities/{activity_id}")
 def delete_activity(activity_id: int, db: Session = Depends(get_db)):
 
@@ -308,11 +305,11 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
         activity = (
             db.execute(
                 text("""
-                SELECT id
-                FROM public.activities
-                WHERE id = :id
-                FOR UPDATE
-            """),
+                    SELECT id
+                    FROM public.activities
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
                 {"id": activity_id},
             )
             .mappings()
@@ -367,7 +364,6 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
 
 # Obtener todos los voluntarios
 
-
 @app.get("/volunteers")
 def get_volunteers(db: Session = Depends(get_db)):
 
@@ -378,6 +374,7 @@ def get_volunteers(db: Session = Depends(get_db)):
             email,
             phone,
             empresa,
+            description,
             disponibilidad,
             privacidad
         FROM public.volunteers
@@ -388,7 +385,6 @@ def get_volunteers(db: Session = Depends(get_db)):
 
 
 # Obtener un voluntario por ID
-
 
 @app.get("/volunteers/{volunteer_id}")
 def get_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
@@ -401,6 +397,7 @@ def get_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
                 email,
                 phone,
                 empresa,
+                description,
                 disponibilidad,
                 privacidad
             FROM public.volunteers
@@ -423,7 +420,6 @@ def get_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
 
 # Obtener todas las solicitudes
 
-
 @app.get("/admin/requests")
 def get_requests(db: Session = Depends(get_db)):
 
@@ -441,6 +437,7 @@ def get_requests(db: Session = Depends(get_db)):
             v.email,
             v.phone,
             v.empresa,
+            v.description,
             v.disponibilidad,
             v.privacidad,
 
@@ -464,8 +461,6 @@ def get_requests(db: Session = Depends(get_db)):
 
 
 # Cambiar el estado de una solicitud
-
-
 
 @app.patch("/enrollments/{enrollment_id}/status")
 def update_enrollment_status(
@@ -582,12 +577,10 @@ def update_enrollment_status(
         raise HTTPException(
             status_code=500,
             detail="No se ha podido actualizar la solicitud. Inténtalo de nuevo más tarde."
-    )
+        )
 
-# Registrar asistencia
 
 # Registrar asistencia y horas
-
 
 @app.patch("/enrollments/{enrollment_id}/attendance")
 def update_attendance(
@@ -598,11 +591,11 @@ def update_attendance(
         enrollment = (
             db.execute(
                 text("""
-                SELECT id, status
-                FROM public.enrollments
-                WHERE id = :id
-                FOR UPDATE
-            """),
+                    SELECT id, status
+                    FROM public.enrollments
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
                 {"id": enrollment_id},
             )
             .mappings()
@@ -615,12 +608,12 @@ def update_attendance(
         if enrollment["status"] != "accepted":
             raise HTTPException(
                 status_code=409,
-                detail=(
-                    "Solo se puede registrar asistencia " "en solicitudes aceptadas"
-                ),
+                detail="Solo se puede registrar asistencia en solicitudes aceptadas"
             )
 
-        horas_registradas = data.hours if data.attendance_status == "attended" else 0
+        horas_registradas = (
+            data.hours if data.attendance_status == "attended" else 0
+        )
 
         result = db.execute(
             text("""
@@ -662,7 +655,6 @@ def update_attendance(
 # REGISTRAR VOLUNTARIO E INSCRIPCIONES
 # ==========================================
 
-
 @app.post("/volunteers")
 def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
 
@@ -698,7 +690,8 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
 
             if activity is None:
                 raise HTTPException(
-                    status_code=404, detail=f"La actividad {activity_id} no existe"
+                    status_code=404,
+                    detail=f"La actividad {activity_id} no existe"
                 )
 
             occupied = db.execute(
@@ -715,7 +708,8 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                 raise HTTPException(
                     status_code=409,
                     detail=(
-                        f"La actividad {activity_id} " "no tiene plazas disponibles"
+                        f"La actividad {activity_id} "
+                        "no tiene plazas disponibles"
                     ),
                 )
 
@@ -730,6 +724,7 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                     email,
                     phone,
                     empresa,
+                    description,
                     disponibilidad,
                     privacidad
                 )
@@ -739,6 +734,7 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                     :email,
                     :phone,
                     :empresa,
+                    :description,
                     :disponibilidad,
                     :privacidad
                 )
@@ -748,6 +744,7 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                     email,
                     phone,
                     empresa,
+                    description,
                     disponibilidad,
                     privacidad
             """),
@@ -756,6 +753,7 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                 "email": volunteer.email,
                 "phone": volunteer.phone,
                 "empresa": volunteer.empresa,
+                "description": volunteer.description,
                 "disponibilidad": volunteer.disponibilidad,
                 "privacidad": volunteer.privacidad,
             },
@@ -787,7 +785,10 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                         'pending'
                     )
                 """),
-                {"volunteer_id": new_volunteer["id"], "activity_id": activity_id},
+                {
+                    "volunteer_id": new_volunteer["id"],
+                    "activity_id": activity_id
+                },
             )
 
         db.commit()
@@ -813,26 +814,33 @@ def create_volunteer(volunteer: VolunteerCreate, db: Session = Depends(get_db)):
                 detail="Ya existe un voluntario con ese correo electrónico",
             )
 
-        raise HTTPException(status_code=500, detail="Error al registrar el voluntario")
+        raise HTTPException(
+            status_code=500,
+            detail="Error al registrar el voluntario"
+        )
 
 
 # ==========================================
 # ACTUALIZAR VOLUNTARIO
 # ==========================================
 
-
 @app.put("/volunteers/{volunteer_id}")
 def update_volunteer(
-    volunteer_id: int, volunteer: VolunteerUpdate, db: Session = Depends(get_db)
+    volunteer_id: int,
+    volunteer: VolunteerUpdate,
+    db: Session = Depends(get_db)
 ):
 
     datos = {
-        key: value for key, value in volunteer.model_dump().items() if value is not None
+        key: value
+        for key, value in volunteer.model_dump().items()
+        if value is not None
     }
 
     if not datos:
         raise HTTPException(
-            status_code=400, detail="No se enviaron datos para actualizar"
+            status_code=400,
+            detail="No se enviaron datos para actualizar"
         )
 
     campos_permitidos = {
@@ -840,6 +848,7 @@ def update_volunteer(
         "email",
         "phone",
         "empresa",
+        "description",
         "disponibilidad",
         "privacidad",
     }
@@ -863,6 +872,7 @@ def update_volunteer(
                     email,
                     phone,
                     empresa,
+                    description,
                     disponibilidad,
                     privacidad
             """),
@@ -885,13 +895,15 @@ def update_volunteer(
 
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al actualizar el voluntario")
+        raise HTTPException(
+            status_code=500,
+            detail="Error al actualizar el voluntario"
+        )
 
 
 # ==========================================
 # ELIMINAR VOLUNTARIO
 # ==========================================
-
 
 @app.delete("/volunteers/{volunteer_id}")
 def delete_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
@@ -931,7 +943,10 @@ def delete_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
 
         db.commit()
 
-        return {"mensaje": "Voluntario eliminado correctamente", "id": deleted["id"]}
+        return {
+            "mensaje": "Voluntario eliminado correctamente",
+            "id": deleted["id"]
+        }
 
     except HTTPException:
         db.rollback()
@@ -939,4 +954,7 @@ def delete_volunteer(volunteer_id: int, db: Session = Depends(get_db)):
 
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al eliminar el voluntario")
+        raise HTTPException(
+            status_code=500,
+            detail="Error al eliminar el voluntario"
+        )
