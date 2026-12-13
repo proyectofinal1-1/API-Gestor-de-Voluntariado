@@ -72,6 +72,11 @@ class Activity(BaseModel):
     modality: str = Field(min_length=1)
     image: str = Field(min_length=1)
 
+    class_ids: list[int] = Field(default_factory=list)
+
+
+class ClassCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
 
 class VolunteerCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -100,7 +105,79 @@ class AttendanceUpdate(BaseModel):
     attendance_status: Literal["pending", "attended", "absent"]
     hours: float = Field(default=0, ge=0, le=24)
 
+# ==========================================
+# FUNCIONES AUXILIARES DE CLASES
+# ==========================================
 
+def obtener_clases_actividad(db: Session, activity_id: int):
+
+    result = db.execute(
+        text("""
+            SELECT
+                c.id,
+                c.name
+            FROM public.activity_classes ac
+            INNER JOIN public.classes c
+                ON c.id = ac.class_id
+            WHERE ac.activity_id = :activity_id
+            ORDER BY c.name
+        """),
+        {"activity_id": activity_id}
+    )
+
+    clases = [dict(row) for row in result.mappings().all()]
+
+    return {
+        "clases": clases,
+        "class_ids": [clase["id"] for clase in clases]
+    }
+
+
+def guardar_clases_actividad(
+    db: Session,
+    activity_id: int,
+    class_ids: list[int]
+):
+    class_ids = list(dict.fromkeys(class_ids))
+
+    if class_ids:
+        for class_id in class_ids:
+            existe = db.execute(
+                text("""
+                    SELECT id
+                    FROM public.classes
+                    WHERE id = :class_id
+                """),
+                {"class_id": class_id}
+            ).first()
+
+            if existe is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"La clase con ID {class_id} no existe."
+                )
+
+    db.execute(
+        text("""
+            DELETE FROM public.activity_classes
+            WHERE activity_id = :activity_id
+        """),
+        {"activity_id": activity_id}
+    )
+
+    for class_id in class_ids:
+        db.execute(
+            text("""
+                INSERT INTO public.activity_classes
+                    (activity_id, class_id)
+                VALUES
+                    (:activity_id, :class_id)
+            """),
+            {
+                "activity_id": activity_id,
+                "class_id": class_id
+            }
+        )
 # ==========================================
 # RUTAS GENERALES
 # ==========================================
@@ -115,13 +192,76 @@ def root():
 def salud():
     return {"status": "ok"}
 
+# ==========================================
+# CLASES
+# ==========================================
+
+# Obtener todas las clases
+
+@app.get("/classes")
+def get_classes(db: Session = Depends(get_db)):
+
+    result = db.execute(text("""
+        SELECT id, name
+        FROM public.classes
+        ORDER BY name
+    """))
+
+    return [dict(row) for row in result.mappings().all()]
+
+
+# Crear una clase
+
+@app.post("/classes")
+def create_class(data: ClassCreate, db: Session = Depends(get_db)):
+
+    name = data.name.strip().upper()
+
+    if not name:
+        raise HTTPException(
+            status_code=400,
+            detail="El nombre de la clase no puede estar vacío."
+        )
+
+    try:
+        result = db.execute(
+            text("""
+                INSERT INTO public.classes (name)
+                VALUES (:name)
+                RETURNING id, name
+            """),
+            {"name": name}
+        )
+
+        new_class = dict(result.mappings().one())
+
+        db.commit()
+
+        return new_class
+
+    except IntegrityError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=409,
+            detail="Esta clase ya existe."
+        )
+
+    except Exception:
+        db.rollback()
+
+        logging.exception("Error creando una clase")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al crear la clase."
+        )
 
 # ==========================================
 # ACTIVIDADES
 # ==========================================
 
 # Obtener todas las actividades
-
 
 @app.get("/activities")
 def get_activities(db: Session = Depends(get_db)):
@@ -138,11 +278,22 @@ def get_activities(db: Session = Depends(get_db)):
         ORDER BY a.id
     """))
 
-    return [dict(row) for row in result.mappings().all()]
+    actividades = []
+
+    for row in result.mappings().all():
+
+        actividad = dict(row)
+
+        actividad.update(
+            obtener_clases_actividad(db, actividad["id"])
+        )
+
+        actividades.append(actividad)
+
+    return actividades
 
 
 # Obtener una actividad por ID
-
 
 @app.get("/activities/{activity_id}")
 def get_activity(activity_id: int, db: Session = Depends(get_db)):
@@ -159,24 +310,34 @@ def get_activity(activity_id: int, db: Session = Depends(get_db)):
                 ON a.id = s.activity_id
             WHERE a.id = :id
         """),
-        {"id": activity_id},
+        {"id": activity_id}
     )
 
     activity = result.mappings().first()
 
     if activity is None:
-        raise HTTPException(status_code=404, detail="Actividad no encontrada")
+        raise HTTPException(
+            status_code=404,
+            detail="Actividad no encontrada"
+        )
 
-    return dict(activity)
+    actividad = dict(activity)
+
+    actividad.update(
+        obtener_clases_actividad(db, activity_id)
+    )
+
+    return actividad
 
 
 # Crear actividad
-
 
 @app.post("/activities")
 def create_activity(activity: Activity, db: Session = Depends(get_db)):
 
     try:
+        datos = activity.model_dump(exclude={"class_ids"})
+
         result = db.execute(
             text("""
                 INSERT INTO public.activities
@@ -205,45 +366,70 @@ def create_activity(activity: Activity, db: Session = Depends(get_db)):
                 )
                 RETURNING *
             """),
-            activity.model_dump(),
+            datos
         )
 
         new_activity = dict(result.mappings().one())
+
+        # Guardar las clases asignadas
+        guardar_clases_actividad(
+            db,
+            new_activity["id"],
+            activity.class_ids
+        )
+
+        new_activity.update(
+            obtener_clases_actividad(db, new_activity["id"])
+        )
 
         db.commit()
 
         return new_activity
 
+    except HTTPException:
+        db.rollback()
+        raise
+
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al crear la actividad")
+
+        logging.exception("Error creando actividad")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al crear la actividad"
+        )
 
 
 # Editar actividad
 
-
 @app.put("/activities/{activity_id}")
 def update_activity(
-    activity_id: int, activity: Activity, db: Session = Depends(get_db)
+    activity_id: int,
+    activity: Activity,
+    db: Session = Depends(get_db)
 ):
 
     try:
         existing = (
             db.execute(
                 text("""
-                SELECT id
-                FROM public.activities
-                WHERE id = :id
-                FOR UPDATE
-            """),
-                {"id": activity_id},
+                    SELECT id
+                    FROM public.activities
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
+                {"id": activity_id}
             )
             .mappings()
             .first()
         )
 
         if existing is None:
-            raise HTTPException(status_code=404, detail="Actividad no encontrada")
+            raise HTTPException(
+                status_code=404,
+                detail="Actividad no encontrada"
+            )
 
         occupied = db.execute(
             text("""
@@ -252,7 +438,7 @@ def update_activity(
                 WHERE activity_id = :id
                 AND status IN ('pending', 'accepted')
             """),
-            {"id": activity_id},
+            {"id": activity_id}
         ).scalar_one()
 
         if activity.spots < occupied:
@@ -261,8 +447,10 @@ def update_activity(
                 detail=(
                     f"No puedes establecer {activity.spots} plazas. "
                     f"Actualmente hay {occupied} plazas ocupadas."
-                ),
+                )
             )
+
+        datos = activity.model_dump(exclude={"class_ids"})
 
         result = db.execute(
             text("""
@@ -280,14 +468,28 @@ def update_activity(
                 WHERE id = :id
                 RETURNING *
             """),
-            {**activity.model_dump(), "id": activity_id},
+            {
+                **datos,
+                "id": activity_id
+            }
         )
 
-        updated = result.mappings().first()
+        updated = dict(result.mappings().one())
+
+        # Actualizar las clases asignadas
+        guardar_clases_actividad(
+            db,
+            activity_id,
+            activity.class_ids
+        )
+
+        updated.update(
+            obtener_clases_actividad(db, activity_id)
+        )
 
         db.commit()
 
-        return dict(updated)
+        return updated
 
     except HTTPException:
         db.rollback()
@@ -295,11 +497,19 @@ def update_activity(
 
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al actualizar la actividad")
+
+        logging.exception(
+            "Error actualizando actividad ID %s",
+            activity_id
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Error al actualizar la actividad"
+        )
 
 
 # Eliminar actividad
-
 
 @app.delete("/activities/{activity_id}")
 def delete_activity(activity_id: int, db: Session = Depends(get_db)):
@@ -308,19 +518,22 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
         activity = (
             db.execute(
                 text("""
-                SELECT id
-                FROM public.activities
-                WHERE id = :id
-                FOR UPDATE
-            """),
-                {"id": activity_id},
+                    SELECT id
+                    FROM public.activities
+                    WHERE id = :id
+                    FOR UPDATE
+                """),
+                {"id": activity_id}
             )
             .mappings()
             .first()
         )
 
         if activity is None:
-            raise HTTPException(status_code=404, detail="Actividad no encontrada")
+            raise HTTPException(
+                status_code=404,
+                detail="Actividad no encontrada"
+            )
 
         enrollments = db.execute(
             text("""
@@ -328,7 +541,7 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
                 FROM public.enrollments
                 WHERE activity_id = :id
             """),
-            {"id": activity_id},
+            {"id": activity_id}
         ).scalar_one()
 
         if enrollments > 0:
@@ -337,7 +550,7 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
                 detail=(
                     "No se puede eliminar una actividad "
                     "que tiene solicitudes o inscripciones asociadas."
-                ),
+                )
             )
 
         db.execute(
@@ -345,12 +558,15 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
                 DELETE FROM public.activities
                 WHERE id = :id
             """),
-            {"id": activity_id},
+            {"id": activity_id}
         )
 
         db.commit()
 
-        return {"mensaje": "Actividad eliminada correctamente", "id": activity_id}
+        return {
+            "mensaje": "Actividad eliminada correctamente",
+            "id": activity_id
+        }
 
     except HTTPException:
         db.rollback()
@@ -358,9 +574,16 @@ def delete_activity(activity_id: int, db: Session = Depends(get_db)):
 
     except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail="Error al eliminar la actividad")
 
+        logging.exception(
+            "Error eliminando actividad ID %s",
+            activity_id
+        )
 
+        raise HTTPException(
+            status_code=500,
+            detail="Error al eliminar la actividad"
+        )
 # ==========================================
 # VOLUNTARIOS
 # ==========================================
