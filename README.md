@@ -135,9 +135,5 @@ Este proyecto fue desarrollado gracias a la colaboración de:
 * **Kritzia**
 * **Jonatan**
 
----
 
-## 📄 Licencia
-
-Este proyecto está bajo la Licencia [MIT](LICENSE).
 
