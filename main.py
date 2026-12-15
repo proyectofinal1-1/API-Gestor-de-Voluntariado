@@ -1,6 +1,12 @@
-import os
-from fastapi import FastAPI, HTTPException
+import logging
+from typing import Optional, Literal
+
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, EmailStr
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from config.settings import CORS_ORIGINS
 from dependencies.database import get_db, SessionLocal
@@ -10,6 +16,13 @@ from routers.classes import router as classes_router
 from routers.enrollments import router as enrollments_router
 from routers.statistics import router as statistics_router
 from chatbot_backend import chatbot
+import statistics
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+# ==========================================
+# CONFIGURACIÓN DE FASTAPI
+# ==========================================
 
 app = FastAPI(title="API Gestor de Voluntariado", version="1.3")
 
