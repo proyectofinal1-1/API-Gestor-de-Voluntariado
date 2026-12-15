@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from config.settings import CORS_ORIGINS
-from dependencies.database import get_db, SessionLocal
 from routers.activities import router as activities_router
 from routers.volunteers import router as volunteers_router
 from routers.classes import router as classes_router

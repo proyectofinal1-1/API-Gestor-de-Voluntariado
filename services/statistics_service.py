@@ -1,12 +1,7 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dependencies.database import SessionLocal
-
-
-def get_resumen(db: Session = None):
-    if db is None:
-        db = SessionLocal()
+def get_resumen(db: Session):
     resultado = db.execute(text("""
             SELECT
                 v.id,
@@ -47,15 +42,11 @@ def get_resumen(db: Session = None):
     }
 
 
-def get_horas_por_mes(db: Session = None, user_email: str = None):
-    if db is None:
-        db = SessionLocal()
+def get_horas_por_mes(db: Session, user_email: str = None):
     result = db.execute(text("SELECT * FROM public.get_volunteer_hours_by_month()"))
     return [dict(row) for row in result.mappings().all()]
 
 
-def get_acciones_por_lugar(db: Session = None, user_email: str = None):
-    if db is None:
-        db = SessionLocal()
+def get_acciones_por_lugar(db: Session, user_email: str = None):
     result = db.execute(text("SELECT * FROM public.get_actions_by_location()"))
     return [dict(row) for row in result.mappings().all()]

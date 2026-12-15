@@ -2,17 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from database import SessionLocal
+from dependencies.database import get_db
 
 router = APIRouter(prefix="/estadisticas", tags=["Estadísticas"])
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 @router.get("/resumen")

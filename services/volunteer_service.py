@@ -2,12 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from dependencies.database import SessionLocal
-
-
-def get_volunteers(db: Session = None):
-    if db is None:
-        db = SessionLocal()
+def get_volunteers(db: Session):
     result = db.execute(text("""
         SELECT
             id,
