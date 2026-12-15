@@ -1,3 +1,5 @@
+from email.policy import default
+
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -105,3 +107,4 @@ def obtener_acciones_por_lugar(
     verificar_admin(user_email, db)
     result = db.execute(text("SELECT * FROM public.get_actions_by_location()"))
     return [dict(row) for row in result.mappings().all()]
+
