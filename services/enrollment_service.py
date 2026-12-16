@@ -82,3 +82,44 @@ def update_attendance(db: Session, enrollment_id: int, data: "AttendanceUpdate")
     updated = result.mappings().one()
     db.commit()
     return {"mensaje": "Asistencia y horas actualizadas correctamente", "enrollment": dict(updated)}
+
+def consultar_estado_solicitud(db: Session, email: str, nombre: str):
+    result = db.execute(
+        text("""
+            SELECT
+                e.id,
+                e.status,
+                a.title AS activity_title,
+                a.date AS activity_date,
+                a.location AS activity_location
+            FROM public.enrollments e
+            INNER JOIN public.volunteers v
+                ON v.id = e.volunteer_id
+            INNER JOIN public.activities a
+                ON a.id = e.activity_id
+            WHERE LOWER(TRIM(v.email)) = LOWER(TRIM(:email))
+              AND LOWER(TRIM(v.name)) = LOWER(TRIM(:nombre))
+            ORDER BY e.id DESC
+        """),
+        {
+            "email": email,
+            "nombre": nombre
+        }
+    ).mappings().all()
+
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail="No encontramos ninguna solicitud con esos datos."
+        )
+
+    return [
+        {
+            "id": row["id"],
+            "estado": row["status"],
+            "actividad": row["activity_title"],
+            "fecha": row["activity_date"],
+            "lugar": row["activity_location"]
+        }
+        for row in result
+    ]
