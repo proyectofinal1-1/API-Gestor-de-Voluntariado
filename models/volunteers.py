@@ -14,6 +14,7 @@ class VolunteerCreate(BaseModel):
     description: Optional[str] = None
     privacidad: bool
     activities: list[int] = Field(min_length=1, max_length=3)
+    disponibilidad: Optional[list[str]] = Field(min_length=1, max_length=7)
 
 
 class VolunteerUpdate(BaseModel):
@@ -23,3 +24,4 @@ class VolunteerUpdate(BaseModel):
     empresa: Optional[str] = None
     description: Optional[str] = None
     privacidad: Optional[bool] = None
+    disponibilidad: Optional[list[str]] = None
