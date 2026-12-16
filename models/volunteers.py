@@ -12,7 +12,6 @@ class VolunteerCreate(BaseModel):
     phone: Optional[str] = None
     empresa: str = Field(min_length=1, max_length=150)
     description: Optional[str] = None
-    disponibilidad: str = Field(min_length=1)
     privacidad: bool
     activities: list[int] = Field(min_length=1, max_length=3)
 
@@ -23,5 +22,4 @@ class VolunteerUpdate(BaseModel):
     phone: Optional[str] = None
     empresa: Optional[str] = None
     description: Optional[str] = None
-    disponibilidad: Optional[str] = None
     privacidad: Optional[bool] = None
